@@ -48,6 +48,7 @@ program. Compiling happens on the worker.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -64,6 +65,7 @@ POLICIES = ("idle", "freeze", "continue")
 NO_SET = ""                  # a pending switch to no template at all
 IDLE_LENGTH = 1e7            # beats: an idle clip that never runs out
 PREVIEW_JUMP_S = 0.2         # a designer position this far off is a seek
+BAR = templatesmod.BEATS_PER_BAR
 
 
 @dataclass
@@ -108,6 +110,11 @@ class Status:
     pending: Optional[str] = None
     sets: tuple = ()
     template: Optional[dict] = None
+    # Moods: the one playing, the one waiting for its downbeat ("off" to
+    # stop), and the active set's labels to pick from.
+    mood: Optional[str] = None
+    mood_pending: Optional[str] = None
+    moods: tuple = ()
 
     def public(self) -> dict:
         return {"armed": self.armed, "engaged": self.engaged, "mode": self.mode,
@@ -120,7 +127,9 @@ class Status:
                 "set": self.set,
                 "pending": self.pending if self.pending != NO_SET else "off",
                 "sets": [{"id": i, "name": n} for i, n in self.sets],
-                "template": self.template}
+                "template": self.template,
+                "mood": {"current": self.mood, "pending": self.mood_pending,
+                         "moods": [dict(m) for m in self.moods]}}
 
 
 class TrackPlayer:
@@ -189,6 +198,19 @@ class TrackPlayer:
         self._pending_ready = False
         self._pending_bar: Optional[int] = None
         self._pending_key: Optional[tuple] = None
+        # -- moods: the operator naming the phrase by hand --------------------
+        # The label playing (None: the phrase comes from the music, or there
+        # is none), and where it began as (beat count, beat) -- "track" or
+        # "clock", since the two count from different places.
+        self.mood: Optional[str] = None
+        self._mood_at: Optional[tuple[str, float]] = None
+        # A press waiting for its downbeat: a label, or NO_SET for off. And
+        # the downbeat it waits for, fixed on the first frame that has a beat.
+        self._mood_req: Optional[str] = None
+        self._mood_due: Optional[tuple[str, float]] = None
+        # Counts moods landing, for the controller to stop a routine pad.
+        self.mood_landed = 0
+        self._moods_cache: tuple = (None, [])
         # Bumped when the rig changes: a set built for the old rig is dropped
         # when it lands, rather than put on stage.
         self._riggen = 0
@@ -527,6 +549,108 @@ class TrackPlayer:
         self._cset_key = key
         return cset.fade if cset is not None else 0.0
 
+    # -- moods ---------------------------------------------------------------
+
+    def select_mood(self, label: Optional[str]) -> None:
+        """The operator names the phrase: the active set's pick for `label`
+        plays, on the clock, until another mood or None (off). Like a set
+        switch it lands on the next downbeat, crossfading over the pick's
+        own fade, else the set's. Landing gives every lane back to it.
+
+        Follow need not be armed: this is the operator's choice, not the
+        DJ's. When Follow IS driving, the mood stands in for the music's
+        phrase and a track's timeline still sits on top of it."""
+        if label is not None:
+            docs = (self._library.folder.templates
+                    if self._library is not None else {})
+            wanted = self.pending if self.pending not in (None, NO_SET) else self.set_id
+            doc = docs.get(wanted) if wanted else None
+            if doc is None:
+                raise ValueError("no template set is on -- moods are a template "
+                                 "set's labels, so pick a set first")
+            labels = [k for k in (doc.get("phrases") or {}) if k != "*"]
+            if label not in labels:
+                raise ValueError(f"template set {wanted!r} has no mood {label!r}; "
+                                 f"it has {', '.join(labels) or 'none'}")
+        elif self.mood is None and self._mood_req in (None, NO_SET):
+            self._mood_req = self._mood_due = None
+            return                          # off, and already off
+        self._mood_req = label if label is not None else NO_SET
+        self._mood_due = None
+
+    def _mood_frame(self, beat: float, domain: str) -> None:
+        """Land a waiting mood when its downbeat comes, and keep the playing
+        one counted on the beat the show is running on this frame."""
+        if self._mood_req is not None:
+            due = self._mood_due
+            if due is None or due[0] != domain or due[1] > beat + 2 * BAR:
+                # First frame with a beat, a change of count, or the deck
+                # jumped back: the next downbeat from here.
+                due = self._mood_due = (domain, templatesmod.next_downbeat(beat))
+            if beat >= due[1] - 1e-9 and (self._mood_req == NO_SET
+                                          or self.cset is not None):
+                label = self._mood_req or None
+                self._mood_req = self._mood_due = None
+                self.mood = label
+                self._mood_at = (domain, due[1]) if label else None
+                if label:
+                    # A mood pressed is "the lights are the mood's now":
+                    # lanes taken by a look, cue or preset come back to it.
+                    self.grabbed = frozenset()
+                    self.mood_landed += 1
+        at = self._mood_at
+        if self.mood is not None and at is not None and (at[0] != domain
+                                                         or at[1] > beat + 1e-9):
+            # The count changed under it (a track's grid arriving) or went
+            # back past its start (a loop): carry on from this bar.
+            self._mood_at = (domain, math.floor(beat / BAR) * BAR)
+
+    def _mood_after_switch(self) -> None:
+        """A set switch just landed: a mood the new set does not name (or no
+        set at all) is over, and said -- rather than a button lit for a mood
+        that plays nothing."""
+        if self.mood is None:
+            return
+        labels = [m["label"] for m in self._moods()]
+        if self.mood not in labels:
+            self._note(f"mood {self.mood!r} is not in the new template set; "
+                       f"moods are off")
+            self.mood, self._mood_at = None, None
+
+    def _mood_cue(self) -> Optional[templatesmod.Cue]:
+        if self.mood is None or self.cset is None or self._mood_at is None:
+            return None
+        return templatesmod.cue_for_phrase(self.cset, self.mood, self._mood_at[1])
+
+    def _moods(self) -> tuple:
+        cset = self.cset
+        if self._moods_cache[0] is not cset:
+            self._moods_cache = (cset, tuple(templatesmod.moods(cset))
+                                 if cset is not None else ())
+        return self._moods_cache[1]
+
+    def _decide_mood(self, fallback):
+        """No DJ track driving, and a mood picked: the active set's pick for
+        it, on the clock's beat."""
+        beat = self._clock_beat()
+        jumped = self._domain != "clock"
+        self._domain = "clock"
+        prev = None if jumped else self._beat
+        fade = self._switch_if_due(beat)
+        if fade is not None:
+            self._mood_after_switch()
+        self._mood_frame(beat, "clock")
+        self.template.grabbed = self.grabbed
+        self.template.begin(self.cset, self._mood_cue(), beat, prev=prev,
+                            jumped=jumped, fallback=fallback,
+                            base_palette=self._base_palette(), fade=fade)
+        self._beat = beat
+        if self.template.cue is not None:
+            return self.template.show, "template", "mood", beat
+        return fallback, "fallback", ("mood: next downbeat"
+                                      if self._mood_req not in (None, NO_SET)
+                                      else "mood: nothing to play"), None
+
     def recompile(self) -> None:
         """The rig changed under the programs: build them again."""
         self._riggen += 1
@@ -604,7 +728,11 @@ class TrackPlayer:
                              tuple(sorted(self.grabbed)), self.policy,
                              len(problems), problems[0] if problems else None,
                              self.set_id, self.pending, self.sets,
-                             self.template.status() if templating else None)
+                             self.template.status() if templating else None,
+                             self.mood,
+                             None if self._mood_req is None
+                             else self._mood_req or "off",
+                             self._moods())
         return show
 
     def output_frame(self, extra: tuple = ()) -> outputsmod.ProgramFrame:
@@ -661,6 +789,9 @@ class TrackPlayer:
         pinned = self._pinned()
         self._sample = sample
         if not self.armed or sample is None or sample.state == transportmod.NO_TRACK:
+            if self.mood is not None or self._mood_req is not None:
+                self._adopt_reloaded()
+                return self._decide_mood(fallback)
             self.template.reset()
             self._adopt_reloaded()
             self._switch_if_due(None)
@@ -744,6 +875,9 @@ class TrackPlayer:
 
         # -- the template ------------------------------------------------------
         fade = self._switch_if_due(beat)
+        if fade is not None:
+            self._mood_after_switch()
+        self._mood_frame(beat, domain)
         cue = None
         if self.cset is not None:
             cue = self._template_cue(pinned if matched else None, on_track, beat)
@@ -786,6 +920,9 @@ class TrackPlayer:
         (or bars on its grid); for anything else the deck's live phrase, or
         bars on the clock."""
         cset = self.cset
+        mood = self._mood_cue()
+        if mood is not None:
+            return mood                     # the operator named the phrase
         if on_track and pinned is not None:
             return templatesmod.cue_in_track(cset, self._phrases_for(pinned), beat)
         label, start = self._clock_phrase()

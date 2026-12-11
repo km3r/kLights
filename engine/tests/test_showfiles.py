@@ -78,7 +78,7 @@ check("and no warnings -- it is the reference, so it should be clean",
 check("everything in it is found",
       set(folder.tracks) == {"synth-128"} and set(folder.timelines) == {"synth-128"}
       and set(folder.routines) == {"idle-orbit", "verse-sweep", "build-rise", "fan-drop"}
-      and set(folder.templates) == {"club"} and folder.show is not None,
+      and set(folder.templates) == {"club", "moods"} and folder.show is not None,
       f"{sorted(folder.routines)}")
 used_blocks = {i["block"] for r in folder.routines.values() for row in r["rows"]
                for i in row.get("items", []) if "block" in i}

@@ -399,6 +399,9 @@ export interface TemplatePick {
    *  its default -- as a clip's `bind`. */
   bind?: Record<string, string>;
   palette?: string;
+  /** Beats to crossfade into it, over the set's transition: 0 for a drop
+   *  that cuts in a set that fades. */
+  fade?: number;
   /** What the built-in visuals show while the pick plays (milestone 3). */
   visuals?: { scene: string; params?: Record<string, unknown> };
 }

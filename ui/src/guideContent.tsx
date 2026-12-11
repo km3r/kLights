@@ -13,7 +13,8 @@ import type { Guide } from "./Guide";
  * a guide that named them would be wrong at the next event.
  */
 
-export type GuideId = "start" | "show" | "color" | "move" | "bright" | "setup" | "designer";
+export type GuideId = "start" | "moods" | "show" | "color" | "move" | "bright" | "setup"
+  | "designer";
 
 export interface ConsoleGuide extends Guide {
   id: GuideId;
@@ -78,6 +79,43 @@ export const CONSOLE_GUIDES: ConsoleGuide[] = [
             <b>?</b> next to a card's title explains that card.</>,
           <>Read <code>docs/SAFETY.md</code> before pointing this at people.
             The show-night checklist is <code>docs/runbook.md</code>.</>,
+        ],
+      },
+    ],
+  },
+  {
+    id: "moods",
+    label: "Moods",
+    title: "Moods: running the night by feel",
+    tab: "moods",
+    lead: <>One button per mood. Tap the one that matches the room, and the
+      lights change on the next bar. That's the whole job.</>,
+    sections: [
+      {
+        title: "Try it",
+        steps: [
+          <>Under <b>Beat</b>, tap <b>TAP</b> along with the kick for a few
+            beats, then <b>Downbeat</b> on the one.</>,
+          <>Tap a mood. Its button goes dashed (<b>next downbeat</b>), then
+            lights up when it starts.</>,
+          <>Tap another. It fades in from the one before, unless that mood is
+            set to cut, like a drop usually is.</>,
+          <>Hold a <b>Flash</b> button on a big hit. Let go and it's back.</>,
+          <>Tap <b>Release</b> to hand the lights back to the Show tab.</>,
+        ],
+      },
+      {
+        title: "Good to know",
+        notes: [
+          <>The buttons go from cool to hot in the order the set lists them.</>,
+          <>A look, cue or preset picked on another tab goes on top of the mood,
+            just for the part it changes. The card says so. Tap the playing
+            mood again to hand that part back.</>,
+          <><b>Master</b> and <b>Blackout</b> in the header work as always.</>,
+          <>What each mood plays is set in Studio, in the show's template
+            set. Moods only appear once a set is on.</>,
+          <>With a DJ link and <b>Follow</b> armed, the mood stands in for the
+            music's own phrase. <b>Release</b> gives it back.</>,
         ],
       },
     ],

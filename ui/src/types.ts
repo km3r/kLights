@@ -440,6 +440,26 @@ export interface ProgramState {
   pending?: string | null;
   sets?: { id: string; name: string }[];
   template?: TemplateNow | null;
+  /** Moods: the active set's labels, picked by hand. Absent before moods. */
+  mood?: MoodState;
+}
+
+/** One label of the active template set, offered as a mood button. */
+export interface MoodChoice {
+  label: string;
+  routine: string;
+  /** Its routine built on this rig; a mood that did not plays nothing. */
+  ready: boolean;
+}
+
+/** The operator naming the phrase by hand (the `mood` command). */
+export interface MoodState {
+  /** The mood playing, or null. */
+  current: string | null;
+  /** The one landing on the next downbeat: a label, "off", or null. */
+  pending: string | null;
+  /** The active set's labels in the set's own order. Empty with no set on. */
+  moods: MoodChoice[];
 }
 
 /** A designer's preview: who armed it, on which track, playing what. */

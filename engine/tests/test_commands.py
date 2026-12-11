@@ -253,8 +253,9 @@ check("a required argument is required there, an optional one optional",
 nullable_args = sorted(f"{n}.{a}" for n, c in COMMANDS.items()
                        for a, s in c.args.items() if commandsmod.is_nullable(s))
 check("null is offered only where it means something",
-      nullable_args == ["color.white", "preset_save.routine", "template_set.set"]
-      and ts.split("export interface CommandReplies {")[0].count("| null") == 3,
+      nullable_args == ["color.white", "mood.label", "preset_save.routine",
+                        "template_set.set"]
+      and ts.split("export interface CommandReplies {")[0].count("| null") == 4,
       nullable_args)
 check("a choice is a union of its values",
       '"movement" | "color" | "level"' in ts)

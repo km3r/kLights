@@ -106,7 +106,13 @@ class Follow:
                        base_palette=self._base_palette())
             fallback = prog.show
         sample = self._frame_sample or self.transport.sample(now)
+        landed = self.player.mood_landed
         show = self.player.choose(fallback, sample, now)
+        if self.player.mood_landed != landed and pad is not None:
+            # A mood landed: it is the operator's new choice, so a routine pad
+            # under it stops rather than resurfacing when the mood is off.
+            self._clear_pad()
+            pad = None
         extra = ()
         if pad is not None:
             extra = (("pad", f"pad:{pad['name']}@{pad['start']:g}", pad["program"]),)
@@ -308,6 +314,29 @@ class Follow:
         self.note(f"template set -> {names.get(set_id, set_id) if set_id else 'off'}"
                   f" on the next downbeat")
         return {"pending": set_id}
+
+    @command("mood", tier=OPERATE,
+             reply={"pending": nullable(S(str, fix="the mood landing on the next "
+                                                   "downbeat; null for off"))},
+             args={
+        "label": nullable(S(str, non_empty=True,
+                            fix="one of the active template set's labels, or "
+                                "null to stop"))})
+    def _cmd_mood(self, m: dict, now: float) -> dict:
+        """Name the phrase by hand: the active template set's pick for it
+        plays on the clock -- no DJ, no Follow needed -- until another mood or
+        `label: null`. It lands on the next downbeat, crossfading over the
+        pick's own fade else the set's, and takes every lane back from looks,
+        cues and presets picked since. Not saved."""
+        if self.player is None:
+            raise ValueError("no show folder -- start the engine with --show-dir")
+        if "label" not in m:
+            raise ValueError("mood needs label: a label of the active template "
+                             "set, or null to stop")
+        label = m["label"]
+        self.player.select_mood(label)
+        self.note(f"mood -> {label if label else 'off'} on the next downbeat")
+        return {"pending": label}
 
     @command("program_release", tier=OPERATE, args={"slot": _SLOT})
     def _cmd_program_release(self, m: dict, now: float) -> None:
