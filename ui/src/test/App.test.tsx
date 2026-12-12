@@ -2665,3 +2665,113 @@ describe("help", () => {
     expect(note).not.toHaveTextContent("python -m");
   });
 });
+
+/**
+ * Moods: a template set's labels as a row of buttons, for a night run by
+ * feel. The screen a guest is handed, so what it says about a press that
+ * has not landed yet, or a lane a look took, is the part that matters.
+ */
+describe("moods", () => {
+  const MOODS = [
+    { label: "Chill", routine: "idle-orbit", ready: true },
+    { label: "Peak", routine: "verse-sweep", ready: true },
+    { label: "Drop", routine: "fan-drop", ready: true },
+    { label: "Ghost", routine: "ghost", ready: false },
+  ];
+  const withMoods = (edit: (p: NonNullable<EngineState["program"]>) => void = () => {}) =>
+    stateWith((s) => {
+      s.program = {
+        armed: false, engaged: false, mode: "fallback", reason: "disarmed",
+        beat: null, bar: null, lanes: {}, grabbed: [], policy: "idle",
+        problems: 0, first_problem: null, latency_ms: {},
+        set: "night", pending: null, sets: [{ id: "night", name: "Night" }],
+        template: null,
+        mood: { current: null, pending: null, moods: MOODS },
+      };
+      edit(s.program!);
+    });
+  const tabbar = () => document.querySelector("nav.tabbar") as HTMLElement;
+  const pads = () => screen.getByRole("group", { name: "moods" });
+
+  it("has no Moods tab when the engine offers none", () => {
+    const socket = mount();
+    act(() => socket.push(despacioState));
+    expect(within(tabbar()).queryByRole("button", { name: /Moods/ })).toBeNull();
+  });
+
+  it("opens on Moods when there are moods, with the set's labels in its order", () => {
+    const socket = mount();
+    act(() => socket.push(withMoods()));
+    expect(location.hash).toBe("#moods");
+    expect(within(pads()).getAllByRole("button").map((b) => b.textContent))
+      .toEqual(["Chillidle-orbit", "Peakverse-sweep", "Dropfan-drop",
+                "Ghostnot built for this rig"]);
+    expect(within(pads()).getByRole("button", { name: /Ghost/ })).toBeDisabled();
+    expect(screen.getByLabelText("mood now")).toHaveTextContent(/No mood/);
+  });
+
+  it("does not take a console that was opened on another tab", () => {
+    location.hash = "#show";
+    const socket = mount();
+    act(() => socket.push(withMoods()));
+    expect(location.hash).toBe("#show");
+    expect(within(tabbar()).getByRole("button", { name: /Moods/ })).toBeInTheDocument();
+  });
+
+  it("sends a mood, then shows it waiting for the downbeat, then playing", async () => {
+    const user = userEvent.setup();
+    const socket = mount();
+    act(() => socket.push(withMoods()));
+    expect(screen.getByRole("button", { name: "Release" })).toBeDisabled();
+    await user.click(within(pads()).getByRole("button", { name: /Peak/ }));
+    expect(socket.last()).toEqual({ type: "mood", label: "Peak" });
+    // Server-authoritative: nothing changes until the engine says so.
+    expect(within(pads()).getByRole("button", { name: /Peak/ })).not.toHaveClass("pending");
+    act(() => socket.push(withMoods((p) => { p.mood!.pending = "Peak"; })));
+    expect(within(pads()).getByRole("button", { name: /Peak/ })).toHaveClass("pending");
+    expect(screen.getByLabelText("mood now")).toHaveTextContent("Peak on the next downbeat");
+    act(() => socket.push(withMoods((p) => {
+      Object.assign(p, { engaged: true, mode: "template", reason: "mood",
+                         template: { set: "night", label: "Peak", routine: "verse-sweep",
+                                     start: 64, fading: true } });
+      p.mood!.current = "Peak";
+    })));
+    expect(within(pads()).getByRole("button", { name: /Peak/ }))
+      .toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("mood now")).toHaveTextContent("Now: Peak · fading in");
+    await user.click(screen.getByRole("button", { name: "Release" }));
+    expect(socket.last()).toEqual({ type: "mood", label: null });
+    act(() => socket.push(withMoods((p) => {
+      p.mood!.current = "Peak";
+      p.mood!.pending = "off";
+    })));
+    expect(screen.getByRole("button", { name: "Releasing…" })).toBeDisabled();
+  });
+
+  it("says which part a look took over, and how to hand it back", () => {
+    const socket = mount();
+    act(() => socket.push(withMoods((p) => {
+      Object.assign(p, { engaged: true, mode: "template", grabbed: ["color"] });
+      p.mood!.current = "Drop";
+    })));
+    expect(screen.getByText(/Your Color pick is on top of the mood/)).toBeInTheDocument();
+  });
+
+  it("keeps the beat and the flash on the same screen", async () => {
+    const user = userEvent.setup();
+    const socket = mount();
+    act(() => socket.push(withMoods()));
+    await user.click(screen.getByRole("button", { name: /TAP/ }));
+    expect(socket.last()).toEqual({ type: "tap" });
+    expect(screen.getByRole("button", { name: "flash all" })).toBeInTheDocument();
+  });
+
+  it("goes back to Show when the moods go away under it", () => {
+    const socket = mount();
+    act(() => socket.push(withMoods()));
+    expect(location.hash).toBe("#moods");
+    act(() => socket.push(withMoods((p) => { p.mood!.moods = []; })));
+    expect(location.hash).toBe("#show");
+    expect(within(tabbar()).queryByRole("button", { name: /Moods/ })).toBeNull();
+  });
+});

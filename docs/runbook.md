@@ -126,10 +126,26 @@ guarantee.
 | one group too bright | **Bright** tab, pull its dimmer. It is a trim over the pattern, not a replacement. |
 | a bump | **Flash**, held not latched. It sets rather than multiplies, so it works from a group you pulled to zero. |
 | the whole night, hands-off-ish | **Show** tab, GO down the cue list. |
+| the night by feel, from one screen | **Moods** tab (with a show folder whose template set has moods). Tap the mood that matches the room; it lands on the next bar. **Release** hands back to the Show tab. |
 | the colors to crawl under a fast move | **Rate** on the Color tab. |
 
 **Blackout is the one you reach for.** Panic is for when the engine itself is
 wrong.
+
+### A mood night
+
+Handing the console to a guest? Make it the Moods tab and that is the whole
+job: one button per mood, cool to hot. Before doors:
+
+- Start the engine with the show folder, and check the **Moods** tab lists the
+  set you mean (show.json's `template_set`, or pick one on the Show tab's
+  **Track** card). A mood greyed out as *not built for this rig* plays
+  nothing; fix its routine in Studio.
+- Show the guest **TAP** and **Downbeat**. Moods change on the bar, so a
+  wrong tempo is a mood landing off the music.
+- A look picked on another tab sits on top of the mood for the part it
+  changes, and the Moods card says so. Tapping the playing mood again hands
+  it back.
 
 ## With a show folder and a DJ
 

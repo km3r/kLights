@@ -39,7 +39,7 @@ test("opens on a library of the show folder, read through the engine", async ({ 
   await page.goto(engine.url("studio"));
   await expect(page.getByRole("link", { name: /^Tracks\s*1$/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Routines\s*4$/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Template sets\s*1$/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Template sets\s*2$/ })).toBeVisible();
   await expect(page.getByText("synthetic 128").first()).toBeVisible();
   // And the reasons it is not yet ready for a night, as the engine sees them.
   await expect(page.getByText("No CDJ signature")).toBeVisible();
@@ -128,7 +128,9 @@ test("a cue changed, made and moved in Studio is in cues.json, and on a console'
     await phone.addInitScript(() => localStorage.setItem("klights.guide.welcomed", "1"));
     const console_ = await phone.newPage();
     try {
-      await console_.goto(engine.url());
+      // On Show by name: the example folder's template sets offer moods, and
+      // a console told no tab opens on Moods.
+      await console_.goto(engine.url("show"));
       const card = console_.locator(".card")
         .filter({ has: console_.getByRole("button", { name: /all \d+ cues$/ }) });
       await card.getByRole("button", { name: "GO — Warm Up" }).click();

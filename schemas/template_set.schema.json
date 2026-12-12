@@ -62,6 +62,12 @@
               "palette": {
                 "type": "string"
               },
+              "fade": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 64,
+                "description": "beats to crossfade into this pick; absent uses the set's transition.fade_beats"
+              },
               "visuals": {
                 "type": "object",
                 "properties": {

@@ -71,12 +71,17 @@ jobs:
     # The browser is the one download here that is not in a lockfile, and it
     # is still pinned: `playwright install` fetches the exact Chromium build
     # that the exact @playwright/test in package-lock.json was released with.
+    #
+    # Ubuntu is pinned to 24.04 here, not -latest: when ubuntu-latest moved to
+    # 26.04, the pinned Playwright refused to install its Chromium there
+    # ("does not support chromium on ubuntu26.04-x64") and the job failed on
+    # every branch before running a test. Move it on with Playwright.
     name: browser e2e (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

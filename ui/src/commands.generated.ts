@@ -250,6 +250,16 @@ export interface CommandArgs {
     look?: string;
     all?: boolean;
   };
+  /** Name the phrase by hand: the active template set's pick for it plays on
+   *  the clock -- no DJ, no Follow needed -- until another mood or `label:
+   *  null`. It lands on the next downbeat, crossfading over the pick's own
+   *  fade else the set's, and takes every lane back from looks, cues and
+   *  presets picked since. Not saved.
+   */
+  mood: {
+    /** one of the active template set's labels, or null to stop */
+    label?: string | null;
+  };
   /** Stack another movement routine on top of the one that is up. */
   movement_add: {
     /** a look's name, as the picker lists it */
@@ -778,6 +788,10 @@ export interface CommandReplies {
     deleted?: string;
     hidden?: boolean;
   };
+  mood: {
+    /** the mood landing on the next downbeat; null for off */
+    pending?: string | null;
+  };
   palette_delete: {
     /** the file removed, in the show folder */
     deleted: string;
@@ -943,6 +957,7 @@ export const COMMAND_TIERS: Readonly<Record<CommandName, Tier>> = {
   master: "operate",
   modulate: "operate",
   modulate_clear: "operate",
+  mood: "operate",
   movement_add: "operate",
   movement_remove: "operate",
   next_look: "operate",

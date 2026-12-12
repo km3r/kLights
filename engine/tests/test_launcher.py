@@ -84,7 +84,7 @@ try:
     got = core.describe_show_dir(str(example), env={}, local=tmp / "none.json")
     check("the field's folder is described: what is in it", got.path == example and not got.error
           and got.tracks == 1 and got.timelines == 1 and got.routines == 4
-          and got.template_sets == 1, got.summary())
+          and got.template_sets == 2, got.summary())
     got = core.describe_show_dir("shared/show-example", env={}, local=tmp / "none.json")
     check("...a relative one from the repo, where the engine starts", got.path == example
           and got.tracks == 1, got.summary())

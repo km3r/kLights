@@ -2519,6 +2519,30 @@ describe("template sets", () => {
     expect(within(page).queryByLabelText("Up 2 routine")).toBeNull();
   });
 
+  it("adds a mood of its own, with a fade that cuts, and keeps moods in the order added", async () => {
+    const { user, page, socket } = await sets();
+    const add = within(page).getByRole("button", { name: "Add mood" });
+    await user.type(within(page).getByLabelText("mood label"), "Verse");
+    expect(add).toBeDisabled();                 // rekordbox's: it has a row already
+    await user.clear(within(page).getByLabelText("mood label"));
+    await user.type(within(page).getByLabelText("mood label"), "Peak");
+    await user.click(add);
+    await user.type(within(page).getByLabelText("mood label"), "Drop");
+    await user.click(add);
+    expect(within(page).getByLabelText("Drop routine")).toHaveValue("verse-sweep");
+    await user.click(within(page).getByRole("button", { name: "Drop settings" }));
+    await user.type(within(page).getByLabelText("Drop fade"), "0");
+    await user.type(within(page).getByLabelText("mood label"), "Chill");
+    await user.click(add);
+    await user.click(within(page).getByRole("button", { name: "remove Chill" }));
+    await user.click(within(page).getByRole("button", { name: "Save" }));
+    const saved = reply(socket, "template_save", true, { rev: "r:c5" }) as unknown as SetSaved;
+    const keys = Object.keys(saved.doc.phrases);
+    expect(keys.slice(keys.indexOf("Peak"))).toEqual(["Peak", "Drop"]);
+    expect(saved.doc.phrases.Drop).toEqual({ routine: "verse-sweep", fade: 0,
+                                             visuals: saved.doc.phrases["*"]!.visuals });
+  });
+
   it("shows what the working copy would draft on a track, and drafts from the saved set", async () => {
     const { user, page } = await sets();
     const strip = within(aside()).getByLabelText("what it would draft");

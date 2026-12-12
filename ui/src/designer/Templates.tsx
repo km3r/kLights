@@ -133,6 +133,7 @@ function TemplateEditor({ engine, id, routines, library, onDoc }: {
   const { doc, apply } = history;
   const [open, setOpen] = useState<string | null>(null);     // a pick whose params show
   const [exact, setExact] = useState("");
+  const [mood, setMood] = useState("");
   const [palName, setPalName] = useState("");
   useEffect(() => { onDoc(doc, history.dirty, rev); }, [doc, history.dirty, rev, onDoc]);
   useEffect(() => () => onDoc(null, false, ""), [onDoc]);
@@ -144,8 +145,12 @@ function TemplateEditor({ engine, id, routines, library, onDoc }: {
   const palettes = Object.keys(doc.palettes ?? {});
   const exacts = Object.keys(doc.phrases).filter((l) => l !== ANY && !PHRASE_FAMILIES.includes(l))
     .sort((a, b) => (EXACT_LABELS.indexOf(a) - EXACT_LABELS.indexOf(b)) || a.localeCompare(b));
+  // Labels of the set's own (moods: Chill, Peak) in the order the file has
+  // them, which is the order the console's Moods buttons show them in.
+  const moods = Object.keys(doc.phrases)
+    .filter((l) => l !== ANY && !PHRASE_FAMILIES.includes(phraseFamily(l)));
   const labels = [...PHRASE_FAMILIES.flatMap((f) => [f, ...exacts.filter((l) => phraseFamily(l) === f)]),
-                  ...exacts.filter((l) => !PHRASE_FAMILIES.includes(phraseFamily(l))), ANY];
+                  ...moods, ANY];
   const usedPalettes = new Set([...Object.values(doc.phrases), ...(doc.bars?.cycle ?? [])]
     .map((p) => p.palette).filter(Boolean));
 
@@ -161,7 +166,7 @@ function TemplateEditor({ engine, id, routines, library, onDoc }: {
                       onChange: (p: TemplatePick | null) => void, none: string | null) => {
     const routine = pick ? byId.get(pick.routine) : undefined;
     const set = Object.keys(pick?.params ?? {}).length + Object.keys(pick?.bind ?? {}).length
-      + (pick?.visuals ? 1 : 0);
+      + (pick?.visuals ? 1 : 0) + (pick?.fade != null ? 1 : 0);
     return (
       <>
         <select value={pick?.routine ?? ""} aria-label={`${key} routine`}
@@ -191,7 +196,7 @@ function TemplateEditor({ engine, id, routines, library, onDoc }: {
         {pick ? (
           <button className={`small${open === key ? " on" : ""}`} aria-expanded={open === key}
                   aria-label={`${key} settings`}
-                  title="Its parameters, which fixtures its roles play on, and its visuals"
+                  title="Its fade, parameters, which fixtures its roles play on, and its visuals"
                   onClick={() => setOpen(open === key ? null : key)}>
             {set ? `${set} set` : "settings"}</button>
         ) : <span />}
@@ -216,6 +221,17 @@ function TemplateEditor({ engine, id, routines, library, onDoc }: {
     // the pick's visuals are its own, so they stay in reach.
     return (
       <div className="s-param-row" role="group" aria-label={`${key} parameters`}>
+        <label className="small s-inline">Fade in{" "}
+          <input type="number" min={0} max={64} aria-label={`${key} fade`} style={{ width: 64 }}
+                 value={pick.fade ?? ""} placeholder={String(doc.transition?.fade_beats ?? 0)}
+                 onChange={(e) => {
+                   const raw = e.target.value;
+                   const v = Number(raw);
+                   const { fade: _old, ...rest } = pick;
+                   if (raw === "") onChange(rest);
+                   else if (v >= 0 && v <= 64) onChange({ ...rest, fade: v });
+                 }} /> beats{" "}
+          <span className="muted">(empty: the set's; 0 cuts)</span></label>
         {routine && Object.entries(routine.params).map(([name, param]) => (
           <Param key={name} name={name} param={param} value={pick.params?.[name]}
                         onChange={(v) => {
@@ -242,6 +258,10 @@ function TemplateEditor({ engine, id, routines, library, onDoc }: {
 
   const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : "#ffffff");
   const freeExact = EXACT_LABELS.filter((l) => !(l in doc.phrases));
+  /** A new mood: a name not already a label, and not one of rekordbox's
+   *  (those have rows of their own above). */
+  const moodOk = (name: string) => name !== "" && name !== ANY && !(name in doc.phrases)
+    && !PHRASE_FAMILIES.includes(phraseFamily(name)) && !EXACT_LABELS.includes(name);
 
   return (
     <div className="s-editor" aria-label={`set ${id}`}>
@@ -268,6 +288,7 @@ function TemplateEditor({ engine, id, routines, library, onDoc }: {
             const pick = doc.phrases[label];
             const family = label === ANY ? null : phraseFamily(label);
             const isExact = family != null && family !== label;
+            const isMood = family != null && !PHRASE_FAMILIES.includes(family);
             const falls = !pick && label !== ANY ? pickFor(doc, label) : undefined;
             const shown = label === ANY ? "Anything else" : label;
             return (
@@ -275,11 +296,12 @@ function TemplateEditor({ engine, id, routines, library, onDoc }: {
                 <span className={`s-phrase-label${isExact ? " exact" : ""}`}>
                   <i style={{ background: family ? PHRASE_HUE[family] ?? "#475569" : "#46516a" }} />
                   {shown}
-                  {isExact && <span className="s-tag">exact</span>}</span>
+                  {isExact && !isMood && <span className="s-tag">exact</span>}
+                  {isMood && <span className="s-tag">mood</span>}</span>
                 {pickFields(shown, pick, (p) => setPick(label, p),
                             label === ANY ? "nothing" : isExact ? "as its family"
                               : "as Anything else")}
-                {isExact ? (
+                {isExact || isMood ? (
                   <button className="s-icon" aria-label={`remove ${label}`}
                           onClick={() => setPick(label, null)}>×</button>
                 ) : <span className="muted small">{falls
@@ -307,6 +329,24 @@ function TemplateEditor({ engine, id, routines, library, onDoc }: {
             && !(doc.phrases[phraseFamily(exact)] ?? doc.phrases[ANY]))}>Add</button>
           <span className="muted small">For one numbered phrase that should differ from its
             family: Up 2 as the bigger build, say.</span>
+        </form>
+        <form className="d-form" onSubmit={(e) => {
+          e.preventDefault();
+          const name = mood.trim();
+          if (!moodOk(name)) return;
+          apply((d) => {
+            const from = d.phrases[ANY];
+            if (from) d.phrases[name] = structuredClone(from);
+            else if (routines[0]) d.phrases[name] = { routine: routines[0].id };
+          });
+          setMood("");
+        }}>
+          <input value={mood} aria-label="mood label" placeholder="Mood: Chill, Peak, Drop…"
+                 maxLength={24} onChange={(e) => setMood(e.target.value)} />
+          <button type="submit" disabled={!moodOk(mood.trim())
+            || !(doc.phrases[ANY] ?? routines[0])}>Add mood</button>
+          <span className="muted small">A label of your own, played by hand from the console's
+            Moods buttons, in the order added here.</span>
         </form>
       </section>
 
