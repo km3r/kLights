@@ -667,8 +667,15 @@ cues of the stretch in between never fire all at once.
 presets.json, saved from the console with a show folder). Pressed, it waits for
 the clock's next downbeat and then lands whole: its looks, and the routine over
 them from the routine's beat 0, as the operator's show -- so with the timeline
-or a template driving it grabs every lane like any preset. Picking a look, a
-plain preset or a cue puts it away. Its program is built on the worker when the
+or a template driving it grabs every lane like any preset. A look picked by
+hand over it takes only its own lane (`_layer_on_pad`; `pad.layered` in the
+snapshot): the program's `grabbed` set, as for a timeline lane, so the routine
+plays on in the rest. Pressing the pad again hands them back on the next
+downbeat with its looks restored under it, carrying on from where it is; a
+pick made while it waits survives the landing; with all three lanes taken the
+pad is done. A plain preset, another routine pad, a cue or a mood landing
+puts it away. A taken level lane also drops the program's routine masters and
+hits (`Program._hits_layer`, `_master_layer`). Its program is built on the worker when the
 folder loads, when it is saved, and after a rig reload; one that cannot be
 built lands its looks alone on the downbeat, with a notice. A save that does
 not mention `routine` keeps the pad's routine, and `routine: null` clears it.

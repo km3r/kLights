@@ -327,6 +327,50 @@ describe("presets", () => {
     }
   });
 
+  it("says which hand-picked look is on top of a routine pad, and how to hand it back",
+     async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true, status: 200, json: async () => ({ routines: [] }),
+    })));
+    try {
+      const socket = mount();
+      const withPad = (pad: NonNullable<EngineState["pad"]>) => stateWith((s) => {
+        s.program = { armed: false, engaged: false, mode: "fallback", reason: "disarmed",
+                      beat: null, bar: null, lanes: {}, grabbed: [], policy: "idle",
+                      problems: 0, first_problem: null, latency_ms: {} };
+        s.presets = [...s.presets, { name: "drop", movement: {}, color: {}, level: {},
+                                     bank: 1, cell: 7, tags: [],
+                                     routine: { id: "fan-drop" } }];
+        s.pad = pad;
+      });
+      // Nothing on top: no line at all, as before.
+      act(() => socket.push(withPad({ name: "drop", routine: "fan-drop", waiting: false,
+                                      layered: [], handing_back: false })));
+      expect(screen.queryByText(/on top of/)).toBeNull();
+      act(() => socket.push(withPad({ name: "drop", routine: "fan-drop", waiting: false,
+                                      layered: ["color", "movement"],
+                                      handing_back: false })));
+      const line = screen.getByRole("status");
+      expect(line).toHaveTextContent(
+        "Your Move and Color picks are on top of drop, which plays on underneath. "
+        + "Tap drop again to hand them back.");
+      expect(screen.getAllByRole("button", { name: /^drop/ })[0]!)
+        .toHaveTextContent("↻ fan-drop · playing");
+      act(() => socket.push(withPad({ name: "drop", routine: "fan-drop", waiting: false,
+                                      layered: ["color"], handing_back: true })));
+      expect(screen.getByRole("status"))
+        .toHaveTextContent("drop takes its Color back on the next downbeat.");
+      expect(screen.getAllByRole("button", { name: /^drop/ })[0]!)
+        .toHaveTextContent("↻ fan-drop · back on the next downbeat");
+      act(() => socket.push(withPad({ name: "drop", routine: "fan-drop", waiting: true,
+                                      layered: ["level"] })));
+      expect(screen.getByRole("status"))
+        .toHaveTextContent("Your Bright pick is kept on top when drop lands.");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("re-recording a routine pad keeps its routine unless 'none' is chosen", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => ({

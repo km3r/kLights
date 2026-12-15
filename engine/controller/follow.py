@@ -96,12 +96,13 @@ class Follow:
     def _choose_show(self, fallback: statemod.Show) -> statemod.Show:
         """The runner's hook: the timeline's show while it drives, else
         auto mode's, unchanged. A routine pad playing is the operator's show
-        -- over the looks, which show wherever it says nothing."""
+        -- over the looks, which show wherever it says nothing, and in any
+        lane a look picked by hand has taken from it."""
         now = self.runner.now()
         pad = self.pad
         if pad is not None:
             prog = pad["program"]
-            prog.grabbed = frozenset()
+            prog.grabbed = pad["grabbed"]
             prog.begin(self.clock.beat(now) - pad["start"], fallback=fallback,
                        base_palette=self._base_palette())
             fallback = prog.show

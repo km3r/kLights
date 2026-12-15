@@ -349,7 +349,9 @@ try:
     check("then it lands on that downbeat, the whole picture at once",
           sc.pad is not None and sc.pad["start"] == downbeat
           and sc.snapshot()["pad"] == {"name": "Orbit red", "routine": "move-only",
-                                       "waiting": False}, f"{sc.pad and sc.pad['start']}")
+                                       "waiting": False, "layered": [],
+                                       "handing_back": False},
+          f"{sc.pad and sc.pad['start']}")
     check("the routine drives the movement it claims -- the heads orbit",
           any(a[f.fid].aim != b[f.fid].aim for f in MOVERS))
     check("and color, which it does not claim, is the pad's own look (red)",
@@ -357,8 +359,13 @@ try:
               for f in MOVERS), f"{b[MOVERS[0].fid].color}")
     sc.apply({"type": "select_look", "name": "MH Blue"}, None, t)
     play(186, 0.1)
-    check("picking a look puts the pad away", sc.pad is None
-          and sc.snapshot()["pad"] is None)
+    check("picking a look lays it over the pad, which plays on in the rest",
+          sc.pad is not None and sc.snapshot()["pad"]["layered"] == ["color"])
+    sc.apply({"type": "select_look", "name": "Heads - Ball"}, None, t)
+    sc.apply({"type": "clear_slot", "slot": "level"}, None, t)
+    play(186, 0.1)
+    check("and with every lane taken by hand the pad is put away",
+          sc.pad is None and sc.snapshot()["pad"] is None)
     sc.apply({"type": "follow", "armed": True}, None, t)
     play(186.5, 0.2)
     sc.apply({"type": "preset_apply", "name": "Orbit red"}, None, t)

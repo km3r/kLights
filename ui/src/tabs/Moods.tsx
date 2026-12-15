@@ -43,7 +43,17 @@ export function MoodsTab({ state, send }: {
 }
 
 /** A slot by the tab it is changed on, which is the word a guest has seen. */
-const LANE_TAB: Record<Slot, string> = { movement: "Move", color: "Color", level: "Bright" };
+/** Each lane by the tab its looks are picked on. */
+export const LANE_TAB: Record<Slot, string> = {
+  movement: "Move", color: "Color", level: "Bright" };
+
+/** "Your Color pick is" / "Your Move and Color picks are": the lanes a look
+ *  picked by hand has taken, in the order the tabs are. */
+export function yourPicks(lanes: readonly Slot[]): string {
+  const named = (Object.keys(LANE_TAB) as Slot[]).filter((s) => lanes.includes(s))
+    .map((s) => LANE_TAB[s]);
+  return `Your ${named.join(" and ")} ${named.length > 1 ? "picks are" : "pick is"}`;
+}
 
 /** Cool to hot across the set's own order, so the row reads as a ramp without
  *  anyone having to learn what each color means. */
@@ -113,8 +123,7 @@ function MoodPads({ prog, mood, send }: {
       </div>
       {taken.length > 0 && (
         <p className="small" style={{ margin: "0.6rem 0 0" }}>
-          Your {taken.map((s) => LANE_TAB[s]).join(" and ")} pick is on top of
-          the mood. Tap <b>{current}</b> again to hand it back.
+          {yourPicks(taken)} on top of the mood. Tap <b>{current}</b> again to hand it back.
         </p>
       )}
       {current && prog.mode === "timeline" && (

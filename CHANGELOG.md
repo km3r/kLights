@@ -42,6 +42,19 @@ No DJ link and no Follow needed.
 - **Studio adds moods**: a label of your own on a template set, and a fade
   per pick under its settings.
 - `shared/show-example/templates/moods.json`, a mood set to start from.
+- **Looks lay over a routine pad, they no longer stop it.** A look picked by
+  hand while a routine pad plays (Move, Color or Bright, Clear, Next look)
+  takes only its own lane; the routine plays on in the others. Tapping the
+  pad again hands the lanes back on the next downbeat and carries on rather
+  than starting over. A look picked while the pad waits for its downbeat
+  stays on top when it lands. Once all three lanes are taken the pad is
+  done. A cue, another preset or a mood still replaces it whole. The
+  Presets card says which pick is on top (`pad.layered`,
+  `pad.handing_back` in the snapshot).
+- **A level taken by hand is the operator's**: under it, a routine's master
+  curve and its flashes, strobes and blackouts no longer apply -- for a
+  routine pad and for a lane taken from a timeline alike. The timeline's own
+  master still does.
 
 ### Changed — Studio's editors share one way to open a document, and edit.tsx is gone
 

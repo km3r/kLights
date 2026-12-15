@@ -3,10 +3,11 @@ import { apiFetch } from "../useEngine";
 import { Banner, Card, Fader, Toggle } from "../components";
 import { DesignOnly, useDesign } from "../mode";
 import type {
-  Command, DeckLoaded, EngineState, LaneSource, OutputsState, Preset, Slot, TrackMatch,
-  TrackState,
+  Command, DeckLoaded, EngineState, LaneSource, OutputsState, PadState, Preset, Slot,
+  TrackMatch, TrackState,
 } from "../types";
 import { groupLabel } from "../groups";
+import { LANE_TAB, yourPicks } from "./Moods";
 import { STUDIO_TARGET, studioHref } from "../studioRoute";
 
 /**
@@ -247,6 +248,10 @@ function Presets({ state, send }: { state: EngineState; send: (c: Command) => vo
       <p>To save, tap an empty pad, type a name and tap <b>Save</b>. Skip the pad
         and it goes in the first free one. Saving with an existing name updates
         that preset in place.</p>
+      <p>A pad marked ↻ plays a routine, from the next downbeat. Pick a look
+        while it plays and the look goes on top of its own lane only: the
+        routine carries on in the others. Tap the pad again to hand the lane
+        back.</p>
       <p>In Design, tap <b>Edit</b>, then a pad, then where it should go. Filled
         pads swap. Tags group presets across banks.</p>
     </>} right={
@@ -308,7 +313,9 @@ function Presets({ state, send }: { state: EngineState; send: (c: Command) => vo
                     {p.name}
                     <div className="small muted">
                       {p.routine ? `↻ ${p.routine.id}` : `${slotCount(p)} slot(s)`}
-                      {pad && (pad.waiting ? " · next downbeat" : " · playing")}
+                      {pad && (pad.waiting ? " · next downbeat"
+                        : pad.handing_back ? " · back on the next downbeat"
+                        : " · playing")}
                       {p.tags.length > 0 && ` · ${p.tags.join(" ")}`}
                     </div>
                   </>
@@ -323,6 +330,8 @@ function Presets({ state, send }: { state: EngineState; send: (c: Command) => vo
           })}
         </div>
       )}
+
+      <PadLayers pad={state.pad ?? null} />
 
       {editing && (
         <PresetEditor state={state} send={send} picked={picked}
@@ -398,6 +407,28 @@ function Presets({ state, send }: { state: EngineState; send: (c: Command) => vo
  * which doubled the longest thing on the tab to make room for the rarest
  * action. One editor for the pad you picked up costs nothing until you ask.
  */
+/** What a look picked by hand is doing to the routine pad that is up: on top
+ *  of its lanes, the routine playing on in the rest -- and how to undo it.
+ *  Said in words because a pad lit "playing" while the heads hold still
+ *  otherwise reads as the pad being broken. */
+function PadLayers({ pad }: { pad: PadState | null }) {
+  const layered = pad?.layered ?? [];
+  if (!pad || layered.length === 0) return null;
+  const lanes = (Object.keys(LANE_TAB) as Slot[]).filter((s) => layered.includes(s))
+    .map((s) => LANE_TAB[s]).join(" and ");
+  return (
+    <p className="small" role="status" style={{ margin: "0.6rem 0 0" }}>
+      {pad.handing_back
+        ? <><b>{pad.name}</b> takes its {lanes} back on the next downbeat.</>
+        : pad.waiting
+          ? <>{yourPicks(layered)} kept on top when <b>{pad.name}</b> lands.</>
+          : <>{yourPicks(layered)} on top of <b>{pad.name}</b>, which plays on
+              underneath. Tap <b>{pad.name}</b> again to hand {layered.length > 1
+                ? "them" : "it"} back.</>}
+    </p>
+  );
+}
+
 function PresetEditor({ state, send, picked, onDeleted }: {
   state: EngineState; send: (c: Command) => void;
   picked: string | null; onDeleted: () => void;

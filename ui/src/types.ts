@@ -141,6 +141,18 @@ export interface TaperState {
  *  and vice versa, which is what having slots at all is for. */
 export type Slot = "movement" | "color" | "level";
 
+/** A routine pad that is up. `layered` are the lanes a look picked by hand
+ *  has on top of it (the routine plays on in the rest); `handing_back` says
+ *  it was pressed again and takes them back on the next downbeat. Both are
+ *  absent from an engine older than pad layering. */
+export interface PadState {
+  name: string;
+  routine: string;
+  waiting: boolean;
+  layered?: Slot[];
+  handing_back?: boolean;
+}
+
 export interface LookInfo {
   name: string;
   manual_only: boolean;
@@ -538,7 +550,7 @@ export interface EngineState {
   /** The designer driving the rig from its own transport (F19j), or null. */
   preview?: PreviewState | null;
   /** A routine pad, waiting for its downbeat or playing. Absent before F22d. */
-  pad?: { name: string; routine: string; waiting: boolean } | null;
+  pad?: PadState | null;
   /** The other outputs (milestone 3): where OSC goes and how it is doing.
    *  Null when none is configured; absent before F23a. */
   outputs?: OutputsState | null;

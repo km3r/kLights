@@ -146,6 +146,9 @@ job: one button per mood, cool to hot. Before doors:
 - A look picked on another tab sits on top of the mood for the part it
   changes, and the Moods card says so. Tapping the playing mood again hands
   it back.
+- The same goes for a preset pad marked ↻ (a routine): a color over it keeps
+  the routine's movement going, and the Presets card says what is on top.
+  Tap the pad again to hand it back.
 
 ## With a show folder and a DJ
 
