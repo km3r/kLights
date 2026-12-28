@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { merge3, same } from "./merge";
 import { BEATS_PER_BAR } from "./model";
 import type { Row, TimelineDoc } from "./model";
 
@@ -60,6 +61,21 @@ export function useHistory<D extends object = TimelineDoc>() {
     setH((prev) => ({ ...prev, saved: doc }));
   }, []);
 
+  /** Someone else's change, already put together with what is here: one
+   *  undoable step, like an edit -- and, with `saved`, what the file holds now.
+   *  `onto` is the document it was put together with: an edit made since, and
+   *  not drawn yet, is put on top rather than lost. */
+  const adopt = useCallback((doc: D, onto: D, saved?: D) => {
+    setH((prev) => {
+      const merged = prev.doc && prev.doc !== onto ? merge3(onto, prev.doc, doc).doc : doc;
+      const next = prev.doc && same(merged, prev.doc) ? prev.doc : merged;
+      return { past: prev.doc && next !== prev.doc ? [...prev.past.slice(-199), prev.doc] : prev.past,
+               doc: next, future: next !== prev.doc ? [] : prev.future,
+               // the same object where it is the same document: that is "not dirty"
+               saved: saved ? (same(saved, next) ? next : saved) : prev.saved };
+    });
+  }, []);
+
   /** A beat, snapped to the grid the toolbar says. */
   const snapBeat = useCallback((beat: number): number => {
     if (snap === "phrase" && phrases.length) {
@@ -72,7 +88,7 @@ export function useHistory<D extends object = TimelineDoc>() {
   }, [snap, phrases]);
 
   return {
-    doc: h.doc, setBase, apply, undo, redo, markSaved,
+    doc: h.doc, saved: h.saved, setBase, apply, undo, redo, markSaved, adopt,
     canUndo: h.past.length > 0, canRedo: h.future.length > 0,
     dirty: h.doc !== h.saved,
     snap, setSnap, snapBeat, setPhrases, recording, setRecording, listView, setListView,

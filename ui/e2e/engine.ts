@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** The interpreter to run the engine with. CI sets up the one it tests. */
-const PYTHON = process.env.KLIGHTS_PYTHON
+export const PYTHON = process.env.KLIGHTS_PYTHON
   ?? (process.platform === "win32" ? "python" : "python3");
 
 /** 1-based DMX addresses on the despacio rig (events/despacio/rig.json): four
@@ -206,7 +206,8 @@ export class Engine {
       cwd: REPO,
       // No show folder unless one was asked for: an operator's own
       // $KLIGHTS_SHOW_DIR must not leak into a test.
-      env: { ...process.env, KLIGHTS_SHOW_DIR: "", PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1" },
+      env: { ...process.env, KLIGHTS_SHOW_DIR: "", KLIGHTS_RUN_DIR: join(this.root, "run"),
+             PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     this.proc = proc;

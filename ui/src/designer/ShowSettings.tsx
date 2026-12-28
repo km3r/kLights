@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { mayRun } from "../types";
 import type { ReactNode } from "react";
 import type { Engine } from "./Designer";
+import { useFollowed } from "./live";
 import type { RoutineSummary, ShowSummary, TemplateSummary } from "./model";
 import type { OutputsState } from "../types";
 
@@ -100,21 +101,12 @@ export function ShowSettingsView({ engine, show, sets, routines, onDone, problem
   problems?: ReactNode;
 }) {
   const saved = show?.show ?? null;
-  const [doc, setDoc] = useState<ShowDoc | null>(saved);
+  // Follows a newer show.json (it loading, a save here, the phone's latency, an
+  // assistant), under whatever is unsaved here.
+  const { edit: doc, setEdit: setDoc } = useFollowed<ShowDoc | null>(saved);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // `base` is the show.json the working copy started from. A newer one (it
-  // loading, a save here, the phone's latency, another machine) replaces the
-  // working copy only if nothing has been changed here since `base`.
-  const savedText = JSON.stringify(saved);
-  const [base, setBase] = useState(savedText);
-  const dirty = JSON.stringify(doc) !== savedText;
-  useEffect(() => {
-    if (savedText === base) return;
-    if (JSON.stringify(doc) === base) setDoc(saved);
-    setBase(savedText);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedText]);
+  const dirty = JSON.stringify(doc) !== JSON.stringify(saved);
   const canWrite = mayRun(engine.tier, "show_save");
 
   if (!show) return <section className="s-page" aria-label="show settings"><p className="muted">

@@ -51,6 +51,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import api as apimod
 from . import outputs as outputsmod
+from . import running as runningmod
 from . import scene as scenemod
 from . import showfiles
 from .controller import Client, ShowController
@@ -473,6 +474,7 @@ class ShowServer:
         self.controller.remove_client(cid)
         # A designer that went away must not leave the rig on its transport.
         self.controller.submit_call(lambda: self.controller.preview_gone(cid))
+        self.controller.submit_call(lambda: self.controller.desk_gone(cid))
         if conn is not None:
             conn.close()
 
@@ -678,7 +680,8 @@ class ShowServer:
                                          server.audio_roots,
                                          server.controller.collection, url.query,
                                          looks=server.controller.looks_public,
-                                         cues=server.controller.cues_public)
+                                         cues=server.controller.cues_public,
+                                         desk=server.controller.desk_doc)
                 except OSError as exc:
                     resp = apimod.Response(500, json.dumps(
                         {"error": str(exc)}).encode("utf-8"))
@@ -915,6 +918,10 @@ def main(argv: Optional[list[str]] = None) -> int:
                              f"{args.sync_port}: {exc.strerror or exc}")
 
     controller.start()
+    # So the MCP server on this machine can find this engine and work through
+    # it (engine/running.py). Best effort: a show runs without it.
+    advert = runningmod.advertise(port=args.port, bind=args.bind, token=token,
+                                  event_dir=args.event, show_dir=show_dir)
 
     print(f"event   {controller.rig.name}  "
           f"({len(controller.rig.fixtures)} fixtures, universes {controller.rig.universes})")
@@ -985,6 +992,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     except KeyboardInterrupt:
         print("\nstopping...")
     finally:
+        runningmod.withdraw(advert)
         server.stop()
         controller.stop()
         if args.stop_file is not None:

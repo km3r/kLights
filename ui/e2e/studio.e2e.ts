@@ -14,7 +14,9 @@ test.use({
   // The example track has no waveform and no audio, Studio asks for both,
   // and 404 is the engine's documented "not in the show folder" -- which
   // Studio shows as "No waveform" and an offer to open a file.
-  allowedFailures: /\/api\/(waveforms|audio)\/synth-128\?/,
+  // The desk's 404 is an answer: a page just reloaded asks for the copy its
+  // old self had open, and that has gone.
+  allowedFailures: /\/api\/(waveforms|audio)\/synth-128\?|\/api\/desk\//,
 });
 
 async function openTimeline(page: Page, url: string): Promise<void> {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
-  Command, ConnectionStatus, EngineState, LookInfo, LooksFrame, Reply, ReplyData,
+  Ask, Command, ConnectionStatus, EngineState, LookInfo, LooksFrame, Reply, ReplyData,
   Request, Tier,
 } from "./types";
 
@@ -130,6 +130,8 @@ export function useEngine() {
   // Commands sent with an id, waiting for their reply frame.
   const pending = useRef(new Map<string, (r: Reply) => void>());
   const nextId = useRef(0);
+  // Who on this page acts on what an assistant asks of it (`studio_ask`).
+  const askers = useRef(new Set<(ask: Ask) => void>());
 
   useEffect(() => {
     alive.current = true;
@@ -160,6 +162,9 @@ export function useEngine() {
           looksRev.current = frame.rev;
           looks.current = frame.looks;
           setState((prev) => (prev ? { ...prev, looks: looks.current } : prev));
+        }
+        else if (msg.type === "ask") {
+          for (const act of [...askers.current]) act(msg as Ask);
         }
         else if (msg.type === "welcome") {
           if (msg.tier) setTier(msg.tier as Tier);
@@ -241,7 +246,12 @@ export function useEngine() {
     }
   }, []);
 
-  return { state, status, send, request, name, setName, tier, clientId, stale };
+  const onAsk = useCallback((act: (ask: Ask) => void) => {
+    askers.current.add(act);
+    return () => { askers.current.delete(act); };
+  }, []);
+
+  return { state, status, send, request, name, setName, tier, clientId, stale, onAsk };
 }
 
 /**
