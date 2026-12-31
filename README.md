@@ -327,8 +327,14 @@ the timeline exactly as they run after everything else. The folder can live on
 Dropbox or a NAS and is reloaded when it changes -- but never under a track
 that is playing.
 
-An assistant can read, lint, explain and edit the same folder through the MCP
-server. The design record, with every decision and why, is
+An assistant can do what Studio does through the MCP server, **beside you, on
+the same document**. It sees what you have open, selected and unsaved. What it
+changes appears in your editor at once, as one step you can undo; what you
+change, it reads. An edit to a document with unsaved changes stays unsaved
+until you press Save (or ask it to). If you both edit at the same moment the
+two are merged, and where you both changed the same value yours is kept and
+the editor says so. It finds the running engine by itself; with none running
+it edits the files. The design record, with every decision and why, is
 [`docs/design/timecoded-shows.md`](docs/design/timecoded-shows.md); the
 example folder is [`shared/show-example/`](shared/show-example/README.md).
 **Not yet run against real decks** -- the hardware checklist is in the design
@@ -346,9 +352,9 @@ python -m engine.patch add --name "Par 5" ...   # one-shot edits
 
 - the **Setup tab** in the console, phone in hand at load-in
 - the **MCP server** (`mcp/klights_mcp.py`), so an assistant can patch and
-  describe the rig -- and read, lint, explain and edit the show folder's
-  tracks, timelines, routines and template sets (dry runs unless asked, every
-  write quoting the rev it read)
+  describe the rig -- and work on the show as Studio does: tracks, timelines,
+  routines, template sets, palettes, show settings, looks, cues and rekordbox
+  (dry runs unless asked, every write quoting the rev it read)
 - the **CLI** above, which needs no UI
 
 Edits are validated and written atomically. On the Setup tab each edit is saved

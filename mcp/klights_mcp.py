@@ -9,6 +9,12 @@ whole engine is standard library only and a tool for editing the show's config
 is a poor place to introduce the first dependency. The protocol surface actually
 needed is three methods.
 
+**It works beside Studio.** With an engine running, a document someone has open
+in Studio with unsaved changes is read and edited as it is on their screen
+(`engine.studiotools`), and a file written here is on their screen within a
+moment. So the person and the assistant can take turns, or work at once, on
+one show. With no engine it is the same tools on the files alone.
+
 **Everything it can change goes through `engine.patch`** (the rig),
 **`engine.showtools`** (the show folder: tracks, timelines, routines, template
 sets), **`engine.looktools`** (an event's looks) **or `engine.cuetools`** (its
@@ -30,8 +36,8 @@ Two deliberate restrictions:
     its version until its next play, and every write quotes the rev it read, so
     a change made elsewhere is refused rather than overwritten.
     An event's LOOKS are like the show folder: the engine watches the look
-    files and reads an edit by itself. Only a rename is refused mid-show --
-    it has presets and a cue list to move that the engine holds in memory.
+    files and reads an edit by itself. A rename mid-show is handed to the
+    engine -- it has presets and a cue list to move that it holds in memory.
     An event's CUE LIST is watched too, and nothing about it is refused
     mid-show: the engine reads the edit and keeps its place in the list.
 
@@ -49,9 +55,12 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from engine import cuetools                                # noqa: E402
+from engine import live                                    # noqa: E402
 from engine import looktools                               # noqa: E402
 from engine import patch                                   # noqa: E402
+from engine import showfiles                               # noqa: E402
 from engine import showtools                               # noqa: E402
+from engine import studiotools                             # noqa: E402
 
 PROTOCOL_VERSION = "2024-11-05"
 
@@ -66,18 +75,22 @@ def _schema(properties: dict, required: list[str]) -> dict:
 
 
 _EVENT = {"event": {**_STR, "description":
-                    "event name under events/, or a path. Default 'despacio'."}}
+                    "event name under events/, or a path. Default: the "
+                    "event the running engine is on, else 'despacio'."}}
 _WRITE = {"write": {**_BOOL, "description":
                     "save the change. Default false, which reports what would "
                     "happen without touching anything."}}
 
 _SHOW = {"show_dir": {**_STR, "description":
-                      "the show folder. Default: KLIGHTS_SHOW_DIR, then "
-                      "show_dir in klights.local.json."}}
+                      "the show folder. Default: the running engine's (what "
+                      "Studio shows), then KLIGHTS_SHOW_DIR, then show_dir in "
+                      "klights.local.json."}}
 _REV = {"base_rev": {**_STR, "description":
                      "the rev you read (from a get_ tool), so a change made "
                      "elsewhere since is refused rather than overwritten. \"\" "
-                     "for a new file. Required to write."}}
+                     "for a new file. \"open:<n>\" when the document is open "
+                     "in Studio with unsaved changes: the write then goes into "
+                     "that working copy, unsaved. Required to write."}}
 _DOC = {"doc": {"type": "object", "description": "the whole document"}}
 _BEAT = {"beat": {**_NUM, "description":
                   "beats from the track's first downbeat; bar n starts at "
@@ -166,6 +179,113 @@ SHOW_TOOLS = [
      "description": "Validate a whole template set and, with write=true and "
                     "base_rev, save it.",
      "inputSchema": _schema({**_SHOW, **_DOC, **_REV, **_WRITE}, ["doc"])},
+    {"name": "rename_routine",
+     "description": "Rename a routine and every timeline, template set and "
+                    "setting that names it.",
+     "inputSchema": _schema({**_SHOW, "id": _STR, "to": _STR, **_REV, **_WRITE},
+                            ["id", "to"])},
+    {"name": "delete_routine",
+     "description": "Delete a routine nothing names; refused, with where, while "
+                    "something does.",
+     "inputSchema": _schema({**_SHOW, "id": _STR, **_REV, **_WRITE}, ["id"])},
+    {"name": "rename_template_set",
+     "description": "Rename a template set, and show.json with it if it is the "
+                    "show's.",
+     "inputSchema": _schema({**_SHOW, "id": _STR, "to": _STR, **_REV, **_WRITE},
+                            ["id", "to"])},
+    {"name": "delete_template_set",
+     "description": "Delete a template set that is not the show's.",
+     "inputSchema": _schema({**_SHOW, "id": _STR, **_REV, **_WRITE}, ["id"])},
+    {"name": "delete_timeline",
+     "description": "Delete a track's timeline and keep the track: the template "
+                    "set lights it again.",
+     "inputSchema": _schema({**_SHOW, "track": _STR, **_REV, **_WRITE}, ["track"])},
+    {"name": "delete_track",
+     "description": "Take a track out of the show with its timeline and "
+                    "waveform. The audio is not touched. Refused while it is "
+                    "playing. Quote the track's rev as base_rev and its "
+                    "timeline's as timeline_rev (\"\" for none).",
+     "inputSchema": _schema({**_SHOW, "track": _STR, "timeline_rev": _STR,
+                             **_REV, **_WRITE}, ["track"])},
+    {"name": "list_palettes",
+     "description": "The palette library: each palette's colors, its rev, and "
+                    "the timelines and sets that carry a copy, with whether "
+                    "the copy is the same. A library palette is a source: "
+                    "files keep their own copies until sync_palette.",
+     "inputSchema": _schema({**_SHOW}, [])},
+    {"name": "get_palette",
+     "description": "One library palette's document and its rev.",
+     "inputSchema": _schema({**_SHOW, "id": _STR}, ["id"])},
+    {"name": "put_palette",
+     "description": "Validate a library palette {kind: \"klights.palette\", "
+                    "version: 1, id, name, primary, secondary, accent (hex)} "
+                    "and, with write=true and base_rev, save it. Copies are "
+                    "not changed.",
+     "inputSchema": _schema({**_SHOW, **_DOC, **_REV, **_WRITE}, ["doc"])},
+    {"name": "delete_palette",
+     "description": "Delete a library palette. Its copies stay in their files.",
+     "inputSchema": _schema({**_SHOW, "id": _STR, **_REV, **_WRITE}, ["id"])},
+    {"name": "sync_palette",
+     "description": "Give copies of a library palette its colors: the files "
+                    "named, or every copy that differs.",
+     "inputSchema": _schema({**_SHOW, "id": _STR,
+                             "files": {"type": "array", "items": _STR},
+                             **_WRITE}, ["id"])},
+    {"name": "get_show",
+     "description": "show.json and its rev: the show's template set, what "
+                    "happens when the decks pause, how Follow starts, where "
+                    "OSC, MIDI and timecode go.",
+     "inputSchema": _schema({**_SHOW}, [])},
+    {"name": "put_show",
+     "description": "Validate show.json and, with write=true and base_rev, save "
+                    "it. A running engine applies it as it reloads.",
+     "inputSchema": _schema({**_SHOW, **_DOC, **_REV, **_WRITE}, ["doc"])},
+    {"name": "list_rekordbox",
+     "description": "The DJ's rekordbox collection: its playlists, and tracks "
+                    "in one playlist or matching some words, with the ids "
+                    "prep_rekordbox takes.",
+     "inputSchema": _schema({"query": _STR, "playlist": _INT, "limit": _INT}, [])},
+    {"name": "prep_rekordbox",
+     "description": "Add tracks to the show from rekordbox, by id: their grid, "
+                    "phrases and waveform. A track already there is updated "
+                    "and keeps its timeline.",
+     "inputSchema": _schema({**_SHOW, "ids": {"type": "array", "items": _INT},
+                             **_WRITE}, ["ids"])},
+]
+
+_KIND = {"kind": {"type": "string", "enum": ["timeline", "routine", "template_set"]}}
+
+STUDIO_TOOLS = [
+    {"name": "studio_status",
+     "description": "What is going on in Studio right now: each page open, what "
+                    "it is on, the clip selected and where its playhead is; the "
+                    "documents open, which have unsaved changes and who changed "
+                    "them last; what is driving the rig; the track on the deck. "
+                    "Call it first when the person says \"this clip\", \"here\" "
+                    "or \"what I have open\".",
+     "inputSchema": _schema({**_SHOW}, [])},
+    {"name": "studio_ask",
+     "description": "Have a Studio page show something: do=open {view: tracks|"
+                    "routines|templates|palettes|looks|cues|show|rekordbox|track|"
+                    "routine, ident for track, routine or templates}; or, in the "
+                    "timeline or routine it is on, select {item}, seek {beat}, "
+                    "play or pause. It will not leave a document with unsaved "
+                    "changes. If that page is driving the rig, play and seek "
+                    "move the lights.",
+     "inputSchema": _schema({**_SHOW, "do": {"type": "string", "enum": [
+                                 "open", "select", "seek", "play", "pause"]},
+                             "view": _STR, "ident": _STR, "item": _STR, **_BEAT,
+                             "client": {**_STR, "description":
+                                        "which page, from studio_status; the one "
+                                        "used last if omitted"}}, ["do"])},
+    {"name": "save_open_document",
+     "description": "Save a document that is open in Studio with unsaved "
+                    "changes, exactly as it is on screen -- the person's changes "
+                    "included, so only when they ask for a save. base_rev is the "
+                    "\"open:<n>\" rev a get_ tool gave.",
+     "inputSchema": _schema({**_SHOW, **_KIND, "id": {**_STR, "description":
+                             "the routine or set, or the timeline's track"},
+                             **_REV, **_WRITE}, ["kind", "id"])},
 ]
 
 _LOOK_REV = {"base_rev": {**_STR, "description":
@@ -205,8 +325,7 @@ LOOK_TOOLS = [
                     "changes the look of that name, and renames it when "
                     "look.name differs -- moving every routine, timeline, "
                     "template set, cue and preset that names it. A running "
-                    "engine reads a save by itself; a rename is refused while "
-                    "one runs (use Studio's Looks page).",
+                    "engine reads a save by itself, and makes a rename itself.",
      "inputSchema": _schema({**_EVENT, **_LOOK_SHOW,
                              "look": {"type": "object"},
                              "was": {**_STR, "description":
@@ -383,7 +502,7 @@ TOOLS = [
                        "it survives a fresh clone and can be patched.",
         "inputSchema": _schema({"path": _STR}, ["path"]),
     },
-] + SHOW_TOOLS + LOOK_TOOLS + CUE_TOOLS
+] + SHOW_TOOLS + STUDIO_TOOLS + LOOK_TOOLS + CUE_TOOLS
 
 
 # ------------------------------------------------------------------- tools --
@@ -424,10 +543,73 @@ def _edit(name: str, args: dict, apply) -> dict:
     return out
 
 
+# What this server calls itself in Studio and the presence list: whoever is on
+# the other end of the pipe, from its `initialize`.
+CLIENT = "MCP"
+
+
+def beside_studio(args: dict) -> dict:
+    """The arguments with what Studio is showing filled in where nothing was
+    named: the running engine's show folder and event. An event named only by
+    name is the engine's too when that is its event's name, so "despacio" is
+    the one on screen and not another checkout's copy."""
+    named_dir, named_event = args.get("show_dir"), args.get("event")
+    if named_dir and named_event:
+        return args
+    run = live.engine(show_dir=Path(named_dir) if named_dir else None)
+    if run is None:
+        return args
+    out = dict(args)
+    if not named_dir and run.show_dir is not None:
+        out["show_dir"] = str(run.show_dir)
+    if not named_event or named_event == run.event_dir.name:
+        out["event"] = str(run.event_dir)
+    return out
+
+
+def _engine_of(event: str) -> "live.Live | None":
+    """A connection to the engine running this event, or None."""
+    run = live.engine(event_dir=patch.event_dir(event))
+    return live.Live(run, CLIENT) if run is not None else None
+
+
+def _tell_engine(event: str, command: str, result: dict) -> dict:
+    """After an edit to an event's file: have the engine running it read it
+    now. It watches the file, so a failure here is only a delay."""
+    if result.get("written"):
+        try:
+            conn = _engine_of(event)
+            if conn is not None:
+                with conn:
+                    conn.request(command)
+        except live.LiveError as exc:
+            print(f"klights: {exc}", file=sys.stderr, flush=True)
+    return result
+
+
+def call_studio_tool(name: str, args: dict) -> "dict | None":
+    """The tools for Studio itself, or None for a name that is not one."""
+    d = args.get("show_dir")
+    if name == "studio_status":
+        return studiotools.status(studiotools.Studio(d, CLIENT))
+    if name == "studio_ask":
+        return studiotools.ask(studiotools.Studio(d, CLIENT), args["do"], **{
+            k: args.get(k) for k in ("view", "ident", "item", "beat", "client")})
+    if name == "save_open_document":
+        return studiotools.save_open(studiotools.Studio(d, CLIENT), args["kind"],
+                                     args["id"], args.get("base_rev"),
+                                     bool(args.get("write", False)), d)
+    return None
+
+
 def call_show_tool(name: str, args: dict) -> "dict | None":
     """The show-folder tools, or None for a name that is not one."""
+    if name not in SHOW_NAMES:
+        return None
     d = args.get("show_dir")
     write = bool(args.get("write", False))
+    rev = args.get("base_rev")
+    studio = studiotools.Studio(d, CLIENT)
     if name == "show_status":
         return showtools.status(d)
     if name == "list_tracks":
@@ -438,28 +620,61 @@ def call_show_tool(name: str, args: dict) -> "dict | None":
         return showtools.list_template_sets(d)
     gets = {"get_track": ("track", "id"), "get_routine": ("routine", "id"),
             "get_timeline": ("timeline", "track"),
-            "get_template_set": ("template_set", "id")}
+            "get_template_set": ("template_set", "id"),
+            "get_palette": ("palette", "id")}
     if name in gets:
         kind, key = gets[name]
-        return showtools.get_doc(kind, args[key], d)
+        return showtools.get_doc(kind, args[key], d, studio)
+    if name == "get_show":
+        return showtools.get_doc("show", "", d)
     puts = {"put_routine": "routine", "put_timeline": "timeline",
-            "put_template_set": "template_set"}
+            "put_template_set": "template_set", "put_palette": "palette",
+            "put_show": "show"}
     if name in puts:
-        return showtools.put_doc(puts[name], args["doc"], args.get("base_rev"),
-                                 write, d)
+        return showtools.put_doc(puts[name], args["doc"], rev, write, d, studio,
+                                 said="replaced the whole document")
+    renames = {"rename_routine": "routine", "rename_template_set": "template_set"}
+    if name in renames:
+        return showtools.rename_doc(renames[name], args["id"], args["to"], rev,
+                                    write, d, studio)
+    deletes = {"delete_routine": ("routine", "id"),
+               "delete_template_set": ("template_set", "id"),
+               "delete_timeline": ("timeline", "track"),
+               "delete_palette": ("palette", "id")}
+    if name in deletes:
+        kind, key = deletes[name]
+        return showtools.delete_doc(kind, args[key], rev, write, d, studio)
+    if name == "delete_track":
+        return showtools.delete_track(args["track"], rev,
+                                      args.get("timeline_rev", ""), write, d, studio)
+    if name == "list_palettes":
+        return showtools.list_palettes(d)
+    if name == "sync_palette":
+        return showtools.sync_palette(args["id"], args.get("files"), write, d, studio)
+    if name == "list_rekordbox":
+        return showtools.list_rekordbox(args.get("query", ""), args.get("playlist"),
+                                        int(args.get("limit", 50)))
+    if name == "prep_rekordbox":
+        return showtools.prep_rekordbox(args["ids"], write, d, studio)
     if name == "edit_timeline":
         return showtools.edit_timeline(args["track"], args["ops"],
-                                       args.get("base_rev"), write, d)
+                                       rev, write, d, studio)
     if name == "link_track":
-        return showtools.link_track(args["track"], args["title"],
-                                    args.get("artist", ""), args.get("album", ""),
-                                    args.get("signature"), write, d)
+        out = showtools.link_track(args["track"], args["title"],
+                                   args.get("artist", ""), args.get("album", ""),
+                                   args.get("signature"), write, d)
+        if out.get("written"):
+            studio.reload()
+        return out
     if name == "lint_show":
         return showtools.lint(d, args.get("event"))
     if name == "explain_position":
         return showtools.explain(args["track"], float(args["beat"]), d,
-                                 args.get("event"))
+                                 args.get("event"), studio)
     return None
+
+
+SHOW_NAMES = frozenset(t["name"] for t in SHOW_TOOLS)
 
 
 def call_look_tool(name: str, args: dict) -> "dict | None":
@@ -471,16 +686,24 @@ def call_look_tool(name: str, args: dict) -> "dict | None":
     if name == "get_look":
         return looktools.get_look(args["name"], event, args.get("show_dir"))
     if name == "put_look":
-        return looktools.put_look(args["look"], args.get("was"),
-                                  args.get("base_rev"), write, event,
-                                  args.get("show_dir"))
+        def ask_engine(command: str, **fields):
+            conn = _engine_of(event)
+            if conn is None:
+                raise live.LiveError(
+                    "an engine is running this event but could not be reached, and a "
+                    "rename has to be made by it: rename on Studio's Looks page")
+            with conn:
+                return conn.request(command, **fields)
+        return _tell_engine(event, "looks_reload", looktools.put_look(
+            args["look"], args.get("was"), args.get("base_rev"), write, event,
+            args.get("show_dir"), ask_engine))
     if name == "delete_look":
-        return looktools.delete_look(args["name"], args.get("base_rev"), write,
-                                     event, args.get("show_dir"))
+        return _tell_engine(event, "looks_reload", looktools.delete_look(
+            args["name"], args.get("base_rev"), write, event, args.get("show_dir")))
     if name == "hide_look":
-        return looktools.hide_look(args["name"], bool(args.get("hidden", True)),
-                                   args.get("replaced_by"), args.get("note"),
-                                   args.get("base_rev"), write, event)
+        return _tell_engine(event, "looks_reload", looktools.hide_look(
+            args["name"], bool(args.get("hidden", True)), args.get("replaced_by"),
+            args.get("note"), args.get("base_rev"), write, event))
     return None
 
 
@@ -493,15 +716,20 @@ def call_cue_tool(name: str, args: dict) -> "dict | None":
     if name == "get_cue":
         return cuetools.get_cue(args["name"], event)
     if name == "put_cue":
-        return cuetools.put_cue(args["cue"], args.get("was"), args.get("at"),
-                                args.get("base_rev"), write, event)
+        return _tell_engine(event, "cues_reload", cuetools.put_cue(
+            args["cue"], args.get("was"), args.get("at"), args.get("base_rev"),
+            write, event))
     if name == "delete_cue":
-        return cuetools.delete_cue(args["name"], args.get("base_rev"), write,
-                                   event)
+        return _tell_engine(event, "cues_reload", cuetools.delete_cue(
+            args["name"], args.get("base_rev"), write, event))
     return None
 
 
 def call_tool(name: str, args: dict) -> dict:
+    args = beside_studio(args)
+    asked = call_studio_tool(name, args)
+    if asked is not None:
+        return asked
     shown = call_show_tool(name, args)
     if shown is not None:
         return shown
@@ -560,6 +788,21 @@ def call_tool(name: str, args: dict) -> dict:
     raise ValueError(f"unknown tool {name!r}")
 
 
+INSTRUCTIONS = """\
+kLights: a lighting rig and its show. The person may be working in Studio, the
+engine's editor, on the same show at the same time; edits made here appear
+there within a moment, and theirs here.
+
+- studio_status says what they have open, selected and unsaved.
+- Read a document (get_timeline, get_routine, get_template_set) right before
+  changing it, and quote its rev. A rev of "open:<n>" means it has unsaved
+  changes in Studio: you are reading their screen, and your edit goes onto it,
+  unsaved. Do not save it for them (save_open_document) unless they ask.
+- Prefer edit_timeline's small ops to rewriting a whole timeline.
+- Writes are dry runs until write=true.
+"""
+
+
 # --------------------------------------------------------------- transport --
 
 def handle(request: dict) -> "dict | None":
@@ -571,10 +814,16 @@ def handle(request: dict) -> "dict | None":
         return {"jsonrpc": "2.0", "id": request_id, "result": result}
 
     if method == "initialize":
+        global CLIENT
+        who = ((request.get("params") or {}).get("clientInfo") or {})
+        who = who.get("title") or who.get("name")
+        if isinstance(who, str) and who.strip():
+            CLIENT = f"{who.strip()[:30]} (MCP)"
         return ok({
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "klights", "version": "0.1.0"},
+            "serverInfo": {"name": "klights", "version": "0.2.0"},
+            "instructions": INSTRUCTIONS,
         })
     if method in ("notifications/initialized", "initialized"):
         return None                      # a notification: no id, no reply

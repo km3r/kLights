@@ -6,6 +6,8 @@ import { BLOCK_ARGS, SLOTS, freeName } from "./model";
 import type { CueDoc, CueMacro, CueSummary, CuesList, LookSummary, LooksList, Slot } from "./model";
 import { ArgField } from "./RoutineEditor";
 import { Badge, DetailHead, DetailSection, MoreMenu, READ_ONLY, Task, useWrite } from "./detail";
+import { useFollowed } from "./live";
+import type { Unsaved } from "./merge";
 
 /**
  * This rig's cue list: the night in running order, as the console's GO button
@@ -48,7 +50,7 @@ export interface CueEdit extends Omit<CueDoc, "fade" | "hold"> {
 }
 /** The page keeps one per cue with unsaved changes, so looking at another
  *  cue -- to compare, to copy a number -- does not throw the work away. */
-export type CueDraft = CueEdit;
+export type CueDraft = Unsaved<CueEdit>;
 
 function editOf(c: CueDoc): CueEdit {
   return structuredClone({
@@ -58,6 +60,9 @@ function editOf(c: CueDoc): CueEdit {
 }
 
 const tidy = (name: string) => name.trim().replace(/\s+/g, " ");
+
+/** What a cue's form holds, for telling whether it differs from the file. */
+const formOf = (e: CueEdit): string => JSON.stringify(cueDoc(e));
 
 /** A cue as the file holds it, which is how it is sent: only what it sets.
  *  An empty slot, a hold of 0 and whatever is left alone are left out. */
@@ -418,25 +423,17 @@ export function CueDetail({ engine, c, index, list, looks, draft, onDraft, onDon
   const names = list.cues.map((x) => x.name);
   const library = looks?.looks ?? [];
   const saved = editOf(c);
-  const savedKey = JSON.stringify(cueDoc(saved));
-  const [edit, setEdit] = useState<CueEdit>(draft ?? saved);
-  // A newer save (this panel's, the console's file, another tab's) is taken
-  // while nothing here is unsaved.
-  const [base, setBase] = useState(savedKey);
-  const editKey = JSON.stringify(cueDoc(edit));
-  useEffect(() => {
-    if (savedKey === base) return;
-    if (editKey === base || editKey === savedKey) setEdit(saved);
-    setBase(savedKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedKey]);
+  const savedKey = formOf(saved);
+  // Follows a newer save (this panel's, another tab's, an assistant's).
+  const { edit, setEdit, base } = useFollowed<CueEdit>(saved, formOf, draft);
+  const editKey = formOf(edit);
   const dirty = editKey !== savedKey;
   // What is unsaved outlives the panel: the page keeps it by the cue's name
   // until it is saved, reverted, or made the same as what is saved again.
   useEffect(() => {
-    onDraft(dirty ? edit : null);
+    onDraft(dirty ? { edit, base } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirty, editKey]);
+  }, [dirty, editKey, base]);
   const [mode, setMode] = useState<Mode | null>(null);
   const [copyName, setCopyName] = useState(() => freeName(names, `${c.name} copy`));
   const [warning, setWarning] = useState<string | null>(null);

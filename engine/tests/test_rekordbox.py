@@ -43,6 +43,7 @@ from engine import collection as collectionmod  # noqa: E402
 from engine import server as servermod  # noqa: E402
 from engine import showfiles as sf  # noqa: E402
 from engine import showlibrary  # noqa: E402
+from engine import showtools  # noqa: E402
 from engine import tracks as tracksmod  # noqa: E402
 
 # -- an independent ANLZ writer (see test_prep.py) ----------------------------
@@ -620,6 +621,33 @@ try:
     check("each track line says which rekordbox rows it is, and its signatures",
           {"db": "collection:TEST", "id": 101} in line["rekordbox"]
           and line["signatures"] == 2, f"{line}")
+
+    got = showtools.list_rekordbox(collection=wrapper)
+    check("an assistant is given the playlists, by how many tracks each has",
+          got["ok"] and got["matches"] == 6
+          and next(p for p in got["playlists"] if p["name"] == "Warmup")["tracks"] == 2)
+    pid = next(p["id"] for p in got["playlists"] if p["name"] == "Friday ")
+    got = showtools.list_rekordbox(playlist=pid, limit=1, collection=wrapper)
+    check("one playlist's tracks, counted in full and listed to the limit",
+          got["matches"] == 2 and [t["id"] for t in got["tracks"]] == [101], f"{got}")
+    got = showtools.list_rekordbox("KÖLSCH", collection=wrapper)
+    check("or those matching some words, in any case",
+          101 in [t["id"] for t in got["tracks"]] and got["matches"] < 6, f"{got}")
+    check("a playlist that is not there is refused",
+          not showtools.list_rekordbox(playlist=99999, collection=wrapper)["ok"])
+    asked_show = tmp / "asked-show"
+    shutil.copytree(REPO / "shared" / "show-example", asked_show)
+    before = sorted(p.name for p in (asked_show / "tracks").iterdir())
+    dry = showtools.prep_rekordbox([106], show_dir=str(asked_show), collection=wrapper)
+    check("prep_rekordbox is a dry run first", dry["ok"] and not dry["written"]
+          and sorted(p.name for p in (asked_show / "tracks").iterdir()) == before)
+    done = showtools.prep_rekordbox([106], write=True, show_dir=str(asked_show),
+                                    collection=wrapper)
+    check("then adds the track", done["written"] and len(list(
+          (asked_show / "tracks").iterdir())) > len(before), f"{done}")
+    check("and one rekordbox does not have is refused, saying which",
+          "999" in showtools.prep_rekordbox([999], write=True, show_dir=str(asked_show),
+                                            collection=wrapper)["errors"][0])
 
     print("\n8. the rekordbox_prep command")
     cmd_show = tmp / "cmd-show"

@@ -41,6 +41,10 @@ from .common import Client, DEFERRED, S, describe, reply_id
 # and well below anything the eye would call "close enough".
 AT_LIMIT_DEG = 0.5
 
+# Bookkeeping a page does by itself: not something the presence list should
+# say its person last did.
+QUIET = frozenset({"hello", "studio_view", "desk_close"})
+
 
 class Core:
     """The rig, the clock, the runner, and the queue every other part's
@@ -346,7 +350,7 @@ class Core:
         finally:
             self._call = previous
         self.rev += 1
-        if client is not None and kind != "hello":
+        if client is not None and kind not in QUIET:
             client.last_action = describe(message)
             client.last_action_at = time.time()
         # Whatever the handler returned rides back in the reply, for the few

@@ -22,6 +22,7 @@ label alone says which check failed but not by how much.
 from __future__ import annotations
 
 import atexit
+import os
 import shutil
 import sys
 import tempfile
@@ -44,6 +45,12 @@ sys.path.insert(0, str(REPO))
 from engine import commands as _commands  # noqa: E402
 
 _commands.STRICT = True
+
+# Where running engines are found (engine/running.py): a place of the suite's
+# own, so no tool under test ever reaches the engine running tonight's show,
+# and no engine under test is found by a tool that is really in use.
+os.environ["KLIGHTS_RUN_DIR"] = tempfile.mkdtemp(prefix="klights-run-")
+atexit.register(shutil.rmtree, os.environ["KLIGHTS_RUN_DIR"], ignore_errors=True)
 
 
 def check(label: str, ok: Any, detail: Any = "") -> bool:

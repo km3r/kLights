@@ -25,6 +25,8 @@ the show.
                               answers with no show folder too)
     /api/cues                 the EVENT's cue list, in running order: every
                               cue in full, and what is wrong with each
+    /api/desk/<kind>/<id>     a document open in Studio as it is being edited,
+                              saved or not (engine/desk.py; 404: not open)
     /api/waveforms/<id>       a track's waveform, read from disk on request
     /api/audio/<id>           the track's audio file, with Range (206)
     /api/rekordbox            the DJ's rekordbox collection: playlists and
@@ -70,6 +72,7 @@ _ID = r"[a-z0-9][a-z0-9_-]{0,63}"
 _ROUTE = re.compile(rf"^/api/(show|tracks|timelines|routines|templates|waveforms"
                     rf"|audio|rekordbox|palettes|looks|cues)(?:/({_ID}))?/?$")
 _RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
+_DESK = re.compile(rf"^/api/desk/(timeline|routine|template_set)/({_ID})/?$")
 _MEDIA = re.compile(r"^/api/media(?:/([^/]*))?/?$")
 
 
@@ -99,14 +102,21 @@ def handle(library, path: str, range_header: Optional[str] = None,
            collection: Optional["collectionmod.Collection"] = None,
            query: str = "",
            looks: Optional[Callable[[], dict]] = None,
-           cues: Optional[Callable[[], dict]] = None) -> Response:
+           cues: Optional[Callable[[], dict]] = None,
+           desk: Optional[Callable[[str, str], Optional[dict]]] = None) -> Response:
     """Answer one GET. `library` is the controller's current
     `showlibrary.Library`, or None without a show folder. `looks` answers
     /api/looks, and `cues` /api/cues: the controller's own description of its
-    look library and of its cue list."""
+    look library and of its cue list. `desk` finds one of Studio's working
+    copies."""
     media = _MEDIA.match(path)
     if media is not None:
         return _media(library, media.group(1), range_header, token_ok)
+    opened = _DESK.match(path)
+    if opened is not None:
+        copy = desk(*opened.groups()) if desk is not None else None
+        return (_json(copy) if copy is not None else
+                _error(404, f"{opened.group(1)} {opened.group(2)!r} is not open in Studio"))
     match = _ROUTE.match(path)
     if match is None:
         return _error(404, f"no such endpoint {path!r}; see engine/api.py")

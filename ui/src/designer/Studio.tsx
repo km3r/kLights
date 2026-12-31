@@ -29,6 +29,7 @@ import { PanelToggle, usePanels } from "./panels";
 import { useDesignerGuide } from "./guide";
 import { DetailEmpty, ReloadBanner, Said } from "./detail";
 import { FolderProblems } from "./Problems";
+import { useStudioView } from "./live";
 import "./designer.css";
 
 /**
@@ -195,6 +196,9 @@ export default function Studio({ engine, route }: {
   }), []);
   const unsavedCues = useMemo(() => new Set(Object.keys(cueDrafts).filter((name) =>
     lib.cues?.cues.some((x) => x.name === name))), [cueDrafts, lib.cues]);
+  useStudioView(engine, { view: route.view, ident: tplId, selected: {
+    tracks: selected, routines: routineId, palettes: shownPalette, looks: lookName, cues: cueName,
+  }[route.view as string] ?? null });
   // Said on one page, gone on the next -- unless it was said about a thing
   // just made from another page, which is on its way to the page it is on.
   const saidAhead = useRef(false);
