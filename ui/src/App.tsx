@@ -9,6 +9,7 @@ import { ColorTab } from "./tabs/Color";
 import { MoveTab } from "./tabs/Move";
 import { BrightTab } from "./tabs/Bright";
 import { SetupTab } from "./tabs/Setup";
+import { MoodsTab } from "./tabs/Moods";
 import type { Command, EngineState, Tier } from "./types";
 import { STUDIO_TARGET, fromDesignerHash, studioHref, studioRoute } from "./studioRoute";
 
@@ -23,7 +24,11 @@ import { STUDIO_TARGET, fromDesignerHash, studioHref, studioRoute } from "./stud
 // filled circle is what the old console used for the same tab.
 // `setup` is Design-only. It is the one tab with nothing on it that makes
 // light — and the one tab that can leave the rig unable to run.
+// `moods` is there only while the show folder's template set offers moods:
+// a mood night run by a guest is that one screen, so it comes first, and a
+// night without moods never sees an empty tab.
 const TABS = [
+  { id: "moods", label: "Moods", glyph: "♪", moods: true },
   { id: "show", label: "Show", glyph: "★" },
   { id: "color", label: "Color", glyph: "●" },
   { id: "move", label: "Move", glyph: "↔" },
@@ -90,6 +95,11 @@ function tabFromHash(hash: string, mode: string): TabId | null {
   return tab && (mode === "design" || !("design" in tab)) ? tab.id : null;
 }
 
+/** Whether the engine offers moods: a show folder with a template set on. */
+function hasMoods(state: EngineState | null): boolean {
+  return (state?.program?.mood?.moods.length ?? 0) > 0;
+}
+
 function Console({ engine }: { engine: ReturnType<typeof useEngine> }) {
   const { state, status, send, name, setName, tier, stale } = engine;
   const [mode, setMode] = useMode();
@@ -100,6 +110,11 @@ function Console({ engine }: { engine: ReturnType<typeof useEngine> }) {
   // restore and undo it.
   const [tab, setTab] = useState<TabId>(
     () => tabFromHash(location.hash.slice(1), mode) ?? "show");
+  // Whether the tab came from the address (a reload, a phone waking up). If
+  // not, the first state that offers moods opens on them: on a mood night
+  // that screen is the console, and a guest should not have to find it.
+  const chosen = useRef(tabFromHash(location.hash.slice(1), mode) != null);
+  const moods = hasMoods(state);
   // A guide open over the tab, which stays underneath for Back to return to.
   const [guide, setGuide] = useState<GuideId | null>(
     () => guideFromHash(location.hash.slice(1)));
@@ -109,7 +124,8 @@ function Console({ engine }: { engine: ReturnType<typeof useEngine> }) {
 
   useWakeLock(true);
 
-  const tabs = TABS.filter((t) => mode === "design" || !("design" in t));
+  const tabs = TABS.filter((t) => (mode === "design" || !("design" in t))
+                                 && (moods || !("moods" in t)));
 
   useEffect(() => { location.hash = guide ? `guide/${guide}` : tab; }, [tab, guide]);
   // And follow it. The On now rows and the guides navigate with plain links,
@@ -127,9 +143,18 @@ function Console({ engine }: { engine: ReturnType<typeof useEngine> }) {
   }, [mode]);
   // Dropping to Perform while standing on Setup would otherwise leave the tab
   // rendered with no way back to it in the bar.
+  // Likewise a set turned off, or a show folder gone, while on Moods -- but
+  // only once the engine has said so: before the first state there is no
+  // knowing, and a reload on Moods must not be thrown back to Show.
   useEffect(() => {
-    if (!tabs.some((t) => t.id === tab)) setTab("show");
-  }, [mode]);
+    if (state && !tabs.some((t) => t.id === tab)) setTab("show");
+  }, [mode, moods, state != null]);
+  useEffect(() => {
+    if (moods && !chosen.current) {
+      chosen.current = true;
+      if (tab === "show" && !guide) setTab("moods");
+    }
+  }, [moods]);
 
   // A guide starts at its top. The main column keeps its scroll across
   // renders, so one opened from halfway down a tab would open halfway down.
@@ -144,6 +169,7 @@ function Console({ engine }: { engine: ReturnType<typeof useEngine> }) {
     if (!welcomed) { writeWelcomed(); setWelcomed(true); }
   };
   const openTab = (id: TabId) => {
+    chosen.current = true;
     setTab(id);
     setGuide(null);
   };
@@ -233,6 +259,8 @@ function Console({ engine }: { engine: ReturnType<typeof useEngine> }) {
                      }} />
         ) : !state ? (
           <p className="muted">Waiting for the engine…</p>
+        ) : tab === "moods" ? (
+          <MoodsTab state={state} send={send} />
         ) : tab === "show" ? (
           <ShowTab state={state} send={send} />
         ) : tab === "color" ? (

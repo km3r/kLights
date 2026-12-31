@@ -54,7 +54,8 @@ export function GuideBody({ guide }: { guide: Guide }) {
 }
 
 const TAB_LABELS: Record<string, string> = {
-  show: "Show", color: "Color", move: "Move", bright: "Bright", setup: "Setup",
+  moods: "Moods", show: "Show", color: "Color", move: "Move", bright: "Bright",
+  setup: "Setup",
 };
 
 /** `#guide` or `#guide/<id>`: which guide the hash names, or null. */

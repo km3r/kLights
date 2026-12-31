@@ -141,6 +141,18 @@ export interface TaperState {
  *  and vice versa, which is what having slots at all is for. */
 export type Slot = "movement" | "color" | "level";
 
+/** A routine pad that is up. `layered` are the lanes a look picked by hand
+ *  has on top of it (the routine plays on in the rest); `handing_back` says
+ *  it was pressed again and takes them back on the next downbeat. Both are
+ *  absent from an engine older than pad layering. */
+export interface PadState {
+  name: string;
+  routine: string;
+  waiting: boolean;
+  layered?: Slot[];
+  handing_back?: boolean;
+}
+
 export interface LookInfo {
   name: string;
   manual_only: boolean;
@@ -440,6 +452,26 @@ export interface ProgramState {
   pending?: string | null;
   sets?: { id: string; name: string }[];
   template?: TemplateNow | null;
+  /** Moods: the active set's labels, picked by hand. Absent before moods. */
+  mood?: MoodState;
+}
+
+/** One label of the active template set, offered as a mood button. */
+export interface MoodChoice {
+  label: string;
+  routine: string;
+  /** Its routine built on this rig; a mood that did not plays nothing. */
+  ready: boolean;
+}
+
+/** The operator naming the phrase by hand (the `mood` command). */
+export interface MoodState {
+  /** The mood playing, or null. */
+  current: string | null;
+  /** The one landing on the next downbeat: a label, "off", or null. */
+  pending: string | null;
+  /** The active set's labels in the set's own order. Empty with no set on. */
+  moods: MoodChoice[];
 }
 
 /** A designer's preview: who armed it, on which track, playing what. */
@@ -518,7 +550,7 @@ export interface EngineState {
   /** The designer driving the rig from its own transport (F19j), or null. */
   preview?: PreviewState | null;
   /** A routine pad, waiting for its downbeat or playing. Absent before F22d. */
-  pad?: { name: string; routine: string; waiting: boolean } | null;
+  pad?: PadState | null;
   /** The other outputs (milestone 3): where OSC goes and how it is doing.
    *  Null when none is configured; absent before F23a. */
   outputs?: OutputsState | null;

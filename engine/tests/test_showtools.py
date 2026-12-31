@@ -72,7 +72,7 @@ try:
     status = st.status(SD)
     check("status lists every kind of document and reports the folder clean",
           status["ok"] and status["tracks"] == ["synth-128"]
-          and status["timelines"] == ["synth-128"] and status["template_sets"] == ["club"]
+          and status["timelines"] == ["synth-128"] and status["template_sets"] == ["club", "moods"]
           and len(status["routines"]) == 4, f"{status['errors']}")
     routines = {r["id"]: r for r in st.list_routines(SD)["routines"]}
     check("list_routines carries bars, roles, params and variation names",

@@ -310,7 +310,7 @@ try:
     check("the routine list says where each is used: timelines, sets, show.json",
           [t["track"] for t in used["timelines"]] == ["synth-128"]
           and used["timelines"][0]["clips"] >= 1
-          and [t["id"] for t in used["templates"]] == ["club"]
+          and [t["id"] for t in used["templates"]] == ["club", "moods"]
           and "Intro" in used["templates"][0]["where"]
           and used["show"] != [], f"{used}")
     check("and what each of its rows drives, for a thumbnail",

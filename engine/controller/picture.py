@@ -284,7 +284,6 @@ class Picture:
         entry = self.by_name.get(name)
         if entry is None:
             raise KeyError(f"no look named {name!r}")
-        self._clear_pad()
         slot = m.get("slot") or entry.slot
         if slot not in ("movement", "color", "level"):
             raise ValueError(f"unknown slot {slot!r}")
@@ -301,7 +300,9 @@ class Picture:
         if entry.kind == "mixed":
             for group in (entry.groups or ("movers",)):
                 self.slots["color"][group] = name
-        self._grab({slot, "color"} if entry.kind == "mixed" else {slot})
+        taken = {slot, "color"} if entry.kind == "mixed" else {slot}
+        self._layer_on_pad(taken)
+        self._grab(taken)
         self._recompose()
 
     @command("clear_slot", tier=OPERATE, args={
@@ -309,7 +310,6 @@ class Picture:
         "group": S(str)})
     def _cmd_clear_slot(self, m: dict, now: float) -> None:
         slot = m["slot"]
-        self._clear_pad()
         if slot == "movement":
             raise ValueError(
                 "the movement slot cannot be empty -- with nothing aiming the "
@@ -320,6 +320,7 @@ class Picture:
             self.slots[slot].clear()
         else:
             self.slots[slot].pop(group, None)
+        self._layer_on_pad({slot})
         self._grab({slot})
         self._recompose()
 
@@ -691,7 +692,7 @@ class Picture:
 
     @command("next_look", tier=OPERATE)
     def _cmd_next_look(self, m: dict, now: float) -> None:
-        self._clear_pad()
+        self._layer_on_pad({"movement"})
         self.setlist.advance()
         self._grab({"movement"})
         self._recompose()

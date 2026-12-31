@@ -466,6 +466,10 @@ _PICK = S(dict, of={"routine": S(str, required=True, non_empty=True),
                     # which tag (or fixture) a role plays on, as a clip's bind
                     "bind": S(dict),
                     "palette": S(str),
+                    # its own transition: a drop that cuts in a set that fades
+                    "fade": S(N, min=0, max=64,
+                              fix="beats to crossfade into this pick; absent "
+                                  "uses the set's transition.fade_beats"),
                     # what the built-in visuals show for this pick (milestone 3)
                     "visuals": S(dict, of={
                         "scene": S(str, required=True, choices=VISUAL_SCENES),

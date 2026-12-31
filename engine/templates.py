@@ -41,6 +41,12 @@ jump does.
 **Switching set** takes over at the next downbeat (decided with the user),
 crossfading over the NEW set's fade.
 
+**Moods.** The operator can name the phrase by hand -- a label of the active
+set, "Chill" or "Drop" -- and the set's pick for it plays on the clock with
+no DJ at all (`playback.TrackPlayer.select_mood`). A set written for a night
+run by hand uses labels of its own; `moods()` lists them in the set's order.
+A pick's own `fade` (beats) wins over the set's, so a drop can cut.
+
 Pure apart from compiling: no clock, no I/O. `TemplateRunner.begin` is called
 once a frame on the output thread; `compile_set` runs on the worker.
 """
@@ -103,11 +109,23 @@ def pick_key(p: Mapping) -> str:
 @dataclass(frozen=True)
 class Cue:
     """What the template plays now: which pick, from which beat (its routine's
-    beat 0), and what chose it -- a phrase label, or "bars"."""
+    beat 0), and what chose it -- a phrase label, or "bars". `fade` is the
+    pick's own transition in beats, when it states one: a drop cuts while
+    everything else in the set fades."""
     key: str
     start: float
     label: str
     routine: str
+    fade: Optional[float] = None
+
+
+def pick_fade(p: Mapping) -> Optional[float]:
+    """A pick's own fade in beats, or None to use the set's transition."""
+    fade = p.get("fade")
+    if isinstance(fade, (int, float)) and not isinstance(fade, bool) \
+            and math.isfinite(fade):
+        return max(0.0, float(fade))
+    return None
 
 
 def cue_for_phrase(cset: "CompiledSet", label: Optional[str], start: float
@@ -115,7 +133,22 @@ def cue_for_phrase(cset: "CompiledSet", label: Optional[str], start: float
     p = pick(cset.doc, label)
     if p is None or pick_key(p) not in cset.programs:
         return None
-    return Cue(pick_key(p), float(start), label or "*", str(p.get("routine")))
+    return Cue(pick_key(p), float(start), label or "*", str(p.get("routine")),
+               pick_fade(p))
+
+
+def moods(cset: "CompiledSet") -> list[dict]:
+    """The set's labels as moods an operator can pick by hand, in the order
+    the set lists them (so a set written chill-to-peak reads that way), with
+    the routine each plays and whether it built on this rig. `"*"` is not a
+    mood: it is what plays for a label the set does not name."""
+    out = []
+    for label, p in (cset.doc.get("phrases") or {}).items():
+        if label == "*" or not isinstance(p, Mapping):
+            continue
+        out.append({"label": str(label), "routine": str(p.get("routine")),
+                    "ready": pick_key(p) in cset.programs})
+    return out
 
 
 def cue_for_bars(cset: "CompiledSet", beat: float) -> Optional[Cue]:
@@ -289,7 +322,8 @@ class TemplateRunner:
               fade: Optional[float] = None) -> None:
         """This frame: play `cue` from `cset` at `beat`. `fade` overrides the
         set's transition for a change that happens now (a set switch fades
-        over the NEW set's)."""
+        over the NEW set's); without it a pick's own `fade` wins over the
+        set's."""
         self._fallback = fallback if fallback is not None else statemod.Show()
         prog = cset.programs.get(cue.key) if (cset and cue) else None
         if prog is None:
@@ -306,7 +340,9 @@ class TemplateRunner:
             if cue.label != cur.cue.label:
                 self.current = _Playing(replace(cue, start=cur.cue.start), cur.prog)
         else:
-            beats = cset.fade if fade is None else fade
+            # A set switch's fade, else the incoming pick's own, else the set's.
+            beats = (fade if fade is not None
+                     else cue.fade if cue.fade is not None else cset.fade)
             if cur is None or jumped or beats <= 0:
                 self.outgoing = None
             else:

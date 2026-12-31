@@ -247,7 +247,7 @@ function StrobePolicy({ state }: { state: EngineState }) {
  * phone that locks mid-press, never sends a normal release, and a flash stuck on
  * is a group stuck at full.
  */
-function Flash({ state, send }: { state: EngineState; send: (c: Command) => void }) {
+export function Flash({ state, send }: { state: EngineState; send: (c: Command) => void }) {
   const targets = ["all", ...state.groups];
   const release = (t: string) => send({ type: "flash", target: t, on: false });
 

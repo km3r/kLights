@@ -3,6 +3,10 @@ The preset pads, saved to presets.json: a picture of all three slots and the
 tempo feel at a fixed place on a page of eight. A pad can also carry a routine
 from the show folder (milestone 2), which lands whole on the clock's next
 downbeat.
+
+A look picked by hand over a routine pad takes only its own lanes: the
+routine carries on in the others, and pressing the pad again hands them back
+on the next downbeat without starting it over (`_layer_on_pad`).
 """
 
 from __future__ import annotations
@@ -94,6 +98,27 @@ class Presets:
         self.pad = None
         self._pad_pending = None
 
+    def _layer_on_pad(self, slots) -> None:
+        """A look picked by hand while a routine pad is up: it takes only its
+        own lanes, and the routine carries on in the rest (review item 3).
+
+        Stopping the routine for one color was the old behaviour, and it made
+        a pad a dead end -- the operator could not touch anything without
+        losing the movement they had chosen it for. A pad still waiting for
+        its downbeat keeps these lanes when it lands. Once every lane is
+        taken nothing of the routine shows, so the pad is done."""
+        slots = frozenset(slots)
+        everything = frozenset(statemod.SLOTS)
+        pending = self._pad_pending
+        if pending is not None:
+            keep = pending.get("keep", frozenset()) | slots
+            # Rebound: the snapshot thread reads this dict.
+            self._pad_pending = None if keep >= everything else {**pending, "keep": keep}
+        pad = self.pad
+        if pad is not None:
+            grabbed = pad["grabbed"] | slots
+            self.pad = None if grabbed >= everything else {**pad, "grabbed": grabbed}
+
     def _pad_frame(self, now: float) -> None:
         """A pressed routine pad lands on its downbeat (decided with the
         user): the whole picture at once, its looks and its routine, from
@@ -111,7 +136,17 @@ class Presets:
             pending["start"] = templatesmod.next_downbeat(beat + 1e-6)
             return
         self._pad_pending = None
-        self._apply_preset_looks(pending["preset"], now)
+        keep = pending.get("keep", frozenset())
+        pad = self.pad
+        if pending.get("resume") and pad is not None \
+                and pad["name"] == pending["preset"]["name"]:
+            # The playing pad pressed again: its lanes back, and its looks
+            # where the routine says nothing -- it carries on, not over.
+            self._apply_preset_looks(pending["preset"], now, keep=keep,
+                                     whole=False)
+            self.pad = {**pad, "grabbed": keep}
+            return
+        self._apply_preset_looks(pending["preset"], now, keep=keep)
         if isinstance(prog, Exception):
             # Its routine could not be built: the looks alone, on the same
             # downbeat, and said -- each press, as each press is a choice.
@@ -120,7 +155,9 @@ class Presets:
             return
         self.pad = {"name": pending["preset"]["name"],
                     "routine": pending["preset"]["routine"].get("id"),
-                    "start": pending["start"], "program": prog}
+                    "start": pending["start"], "program": prog,
+                    # Lanes a look picked by hand has taken from the routine.
+                    "grabbed": keep}
 
     @command("preset_save", tier=OPERATE, args={
         "name": _NAME,
@@ -271,6 +308,17 @@ class Presets:
         if preset is None:
             raise KeyError(f"no preset named {name!r}")
         self._preset_numbers(preset)               # refused before anything changes
+        pad = self.pad
+        if (pad is not None and pad["name"] == name and pad["grabbed"]
+                and self._pad_pending is None):
+            # Pressed again with looks on top: hand its lanes back on the next
+            # downbeat, the way pressing a mood again does. It keeps playing
+            # meanwhile, and carries on from where it is.
+            self._pad_pending = {
+                "preset": preset, "key": self._pad_key(preset["routine"]),
+                "start": templatesmod.next_downbeat(self.clock.beat(now)),
+                "resume": True}
+            return
         self._clear_pad()
         routine = preset.get("routine")
         if routine and self.show_library is not None:
@@ -307,19 +355,31 @@ class Presets:
                   else _finite(preset["master"], f"the master of preset {name!r}"))
         return speed, master
 
-    def _apply_preset_looks(self, preset: dict, now: float) -> None:
+    def _apply_preset_looks(self, preset: dict, now: float,
+                            keep: frozenset = frozenset(),
+                            whole: bool = True) -> None:
+        """A preset's looks into the slots -- all but the slots in `keep`,
+        which hold a look picked by hand over a routine pad. `whole` False is
+        a pad taking its lanes back: the looks alone, leaving the speed,
+        master and rates as the operator has them now."""
         name = preset["name"]
         speed, master = self._preset_numbers(preset)
+        if not whole:
+            speed = master = None
         # A preset naming a look that has since been re-ported away applies the
         # rest rather than failing whole -- a preset is a shortcut, and half a
         # shortcut beats an error message mid-set. An empty name is no look,
         # not a missing one.
         missing = []
         for slot in ("color", "level"):
+            if slot in keep:
+                continue
             missing += [name for name in self.fill_slot(slot, preset.get(slot) or {})
                         if name]
         movement = next(iter((preset.get("movement") or {}).values()), None)
-        if movement in self.by_name:
+        if "movement" in keep:
+            pass
+        elif movement in self.by_name:
             self.director.select(movement, hold=True)
         elif movement:
             missing.append(movement)
@@ -327,7 +387,7 @@ class Presets:
             self.note(f"preset {name!r}: {', '.join(missing)} no longer exist(s)")
         self.apply_look_params(preset.get("params"), self.looks_named(preset),
                                f"preset {name!r}")
-        if preset.get("rates"):
+        if whole and preset.get("rates"):
             self.apply_rates(preset["rates"])
         if speed is not None:
             self.clock.set_speed(speed, now)
@@ -433,14 +493,19 @@ def arrange_presets(presets: list[dict]) -> list[dict]:
 
 
 def _pad_status(controller: "ShowController") -> Optional[dict]:
-    """A routine pad: playing, or waiting for its downbeat."""
+    """A routine pad: playing, or waiting for its downbeat -- and the lanes
+    a look picked by hand has on top of it (`layered`)."""
     pad, pending = controller.pad, controller._pad_pending
-    if pending is not None:
+    if pending is not None and not pending.get("resume"):
         return {"name": pending["preset"]["name"],
                 "routine": pending["preset"]["routine"].get("id"),
-                "waiting": True}
+                "waiting": True,
+                "layered": sorted(pending.get("keep", ()))}
     if pad is not None:
-        return {"name": pad["name"], "routine": pad["routine"], "waiting": False}
+        return {"name": pad["name"], "routine": pad["routine"], "waiting": False,
+                "layered": sorted(pad["grabbed"]),
+                # Pressed again: its lanes come back on the next downbeat.
+                "handing_back": pending is not None}
     return None
 
 

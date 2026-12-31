@@ -563,6 +563,10 @@ class Program:
         return self._rest_aims[f.fid]
 
     def _hits_layer(self, ctx, out) -> None:
+        if "level" in self.grabbed:
+            # The level lane is the operator's: a flash, strobe or blackout
+            # from under it would fight the look they chose for it.
+            return
         later = []
         for kind, level, fids in self._hits:
             if kind == "blackout":
@@ -582,7 +586,12 @@ class Program:
                     out[fid].intensity *= max(0.0, 1.0 - level)
 
     def _master_layer(self, ctx, out) -> None:
-        for fid, factor in self._masters.items():
+        # Likewise a routine's master curve, when the level lane is the
+        # operator's: a level look on top of a routine that fades to nothing
+        # at the end of its bar would go dark with it. The timeline's own
+        # master still applies -- it is the song's, not the routine's.
+        masters = {} if "level" in self.grabbed else self._masters
+        for fid, factor in masters.items():
             if fid in out:
                 out[fid].intensity *= factor
         if self._master is not None:

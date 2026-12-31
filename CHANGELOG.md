@@ -17,6 +17,45 @@ F19's milestones 2 and 3 are **F22** (templates, pads, pre-matching) and
 before F20 (the standalone previz) and F21 (parametric looks) reached main;
 the commit messages keep those labels.
 
+### Added — Moods: a template set played by hand, from one screen
+
+A semi-manual night: the operator taps the mood that matches the room
+(Chill, Build, Peak, Drop, Breakdown) and the lights change on the next bar.
+No DJ link and no Follow needed.
+
+- **A mood is a template set's label, picked by hand** (`mood` command). The
+  active set's pick for it plays on the clock, from the next downbeat, until
+  another mood or `label: null`. Everything a set already does carries over:
+  the crossfade, the palettes, the visuals, the same routine carrying on
+  rather than restarting. With Follow armed, a mood stands in for the music's
+  phrase and a track's timeline still sits on top of it.
+- **A pick can state its own fade** (`fade`, in beats, in a template set's
+  phrase entry), over the set's `transition.fade_beats`. A drop cuts in a set
+  that fades. Applies to DJ-driven phrases too.
+- **Looks pick a lane, they no longer stop the mood.** A look, cue or preset
+  picked over a mood takes only the lanes it changes; tapping the mood again
+  hands them back on the downbeat. A mood landing stops a routine pad.
+- **The console's Moods tab**, first in the bar and the one a console opens
+  on when the engine offers moods: one button per mood, cool to hot in the
+  set's own order, waiting/playing state, Release, TAP and Downbeat, and
+  Flash. Its own guide under **?**.
+- **Studio adds moods**: a label of your own on a template set, and a fade
+  per pick under its settings.
+- `shared/show-example/templates/moods.json`, a mood set to start from.
+- **Looks lay over a routine pad, they no longer stop it.** A look picked by
+  hand while a routine pad plays (Move, Color or Bright, Clear, Next look)
+  takes only its own lane; the routine plays on in the others. Tapping the
+  pad again hands the lanes back on the next downbeat and carries on rather
+  than starting over. A look picked while the pad waits for its downbeat
+  stays on top when it lands. Once all three lanes are taken the pad is
+  done. A cue, another preset or a mood still replaces it whole. The
+  Presets card says which pick is on top (`pad.layered`,
+  `pad.handing_back` in the snapshot).
+- **A level taken by hand is the operator's**: under it, a routine's master
+  curve and its flashes, strobes and blackouts no longer apply -- for a
+  routine pad and for a lane taken from a timeline alike. The timeline's own
+  master still does.
+
 ### Changed — Studio's editors share one way to open a document, and edit.tsx is gone
 
 `ui/src/designer/edit.tsx` was 2,700 lines holding everything the timeline,

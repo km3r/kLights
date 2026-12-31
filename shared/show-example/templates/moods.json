@@ -1,0 +1,54 @@
+{
+  "$schema": "../../../schemas/template_set.schema.json",
+  "kind": "klights.template_set",
+  "version": 1,
+  "id": "moods",
+  "name": "Moods",
+  "palettes": {
+    "Cool": {
+      "primary": "#3b82f6",
+      "secondary": "#14b8a6",
+      "accent": "#e2e8f0"
+    },
+    "Hot": {
+      "primary": "#ff2d6f",
+      "secondary": "#ff8a00",
+      "accent": "#ffffff"
+    }
+  },
+  "palette": "Cool",
+  "phrases": {
+    "Chill": {
+      "routine": "idle-orbit",
+      "fade": 16
+    },
+    "Groove": {
+      "routine": "verse-sweep"
+    },
+    "Build": {
+      "routine": "build-rise",
+      "palette": "Hot"
+    },
+    "Peak": {
+      "routine": "verse-sweep",
+      "variation": "wide",
+      "palette": "Hot"
+    },
+    "Drop": {
+      "routine": "fan-drop",
+      "variation": "wide",
+      "palette": "Hot",
+      "fade": 0
+    },
+    "Breakdown": {
+      "routine": "idle-orbit",
+      "params": {
+        "color": "@secondary"
+      },
+      "fade": 8
+    }
+  },
+  "transition": {
+    "fade_beats": 4
+  }
+}
