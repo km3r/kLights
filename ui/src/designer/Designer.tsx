@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Command, EngineState, Request, Tier } from "../types";
+import { mayRun } from "../types";
+import type { Ask, Command, EngineState, Request, Tier } from "../types";
 import { apiFetch, apiUrl } from "../useEngine";
 import { ReloadBanner, SideSection } from "./detail";
 import { PlanSvg } from "../Plan";
@@ -15,6 +16,7 @@ import { AudioInspector, PointInspector, WaveInspector, laneOrder } from "./auto
 import { clipOps, copyRange, cutRange, setClipBoard, useClipBoard } from "./clipboard";
 import type { Placeable } from "./clipboard";
 import { Toolbar, rememberBack, useSavedDoc } from "./document";
+import { askedHash, useAsks, useStudioView } from "./live";
 import { parseAudioId, parsePointId, parseWaveId } from "./ids";
 import type { RowsDoc } from "./history";
 import { Inspector } from "./inspector";
@@ -69,12 +71,21 @@ export interface Engine {
   clientId?: string | null;
   /** The engine serves a newer bundle than this page is running. */
   stale?: boolean;
+  /** Hear what an assistant asks of this page; returns how to stop. */
+  onAsk: (act: (ask: Ask) => void) => () => void;
 }
 
 const HEADER_W = 170;
 const ZOOMS = [2, 3, 4, 6, 8, 12, 16, 24];
 
 export default function Designer({ engine, route }: { engine: Engine; route: StudioRoute }) {
+  // Whatever page of Studio this is, an assistant can ask it for another.
+  useAsks(engine, (ask) => { const to = askedHash(ask); if (to) location.hash = to; });
+  const { send } = engine;
+  // Only a page that said where it was says it has left: refused, a command
+  // with nobody waiting on it is a notice on every console.
+  const tells = engine.state?.desk != null && mayRun(engine.tier, "studio_view");
+  useEffect(() => (tells ? () => send({ type: "studio_view" }) : undefined), [send, tells]);
   if (route.view === "routine") {
     return <RoutineEditor key={route.id} engine={engine} routineId={route.id} />;
   }
@@ -251,14 +262,26 @@ function TrackDesigner({ engine, trackId }: { engine: Engine; trackId: string })
   const [adding, setAdding] = useState<{ row: string; at: number | null; x: number; y: number }
     | null>(null);
   const board = useClipBoard();
+  const folderRev = engine.state?.show?.rev;
+  const trackRef = useRef(track);
+  trackRef.current = track;
 
   useEffect(() => {
+    let live = true;
     apiFetch<{ doc: TrackDoc }>(`/api/tracks/${trackId}`)
-      .then((r) => setTrack(r.doc)).catch((e: Error) => setLoadError(e.message));
+      .then((r) => { if (live) { setTrack(r.doc); setLoadError(null); } })
+      // A track taken out of the show while it is open here is still worked
+      // on: only one that never loaded is an error page.
+      .catch((e: Error) => { if (live && !trackRef.current) setLoadError(e.message); });
     apiFetch<{ routines: RoutineSummary[] }>("/api/routines")
-      .then((r) => setRoutines(r.routines)).catch(() => setRoutines([]));
+      .then((r) => { if (live) setRoutines(r.routines); }).catch(() => undefined);
     apiFetch<{ palettes: PaletteSummary[] }>("/api/palettes")
-      .then((r) => setLibrary(r.palettes)).catch(() => setLibrary([]));
+      .then((r) => { if (live) setLibrary(r.palettes); }).catch(() => undefined);
+    return () => { live = false; };
+    // Again when the folder changes: a routine or palette made elsewhere is
+    // there to place, without reopening the editor.
+  }, [trackId, folderRev]);
+  useEffect(() => {
     apiFetch<{ doc: WaveformDoc }>(`/api/waveforms/${trackId}`)
       .then((r) => setWave(decodeWave(r.doc))).catch(() => setWave(null));
   }, [trackId]);
@@ -399,6 +422,17 @@ function TrackDesigner({ engine, trackId }: { engine: Engine; trackId: string })
 
   const beatRef = useRef(0);
   beatRef.current = beat;
+  useStudioView(engine, { view: "track", ident: trackId, selected, beat, playing: transport.playing });
+  useAsks(engine, (ask) => {
+    if (ask.do === "play" || ask.do === "pause") transport.play(ask.do === "play");
+    else if (ask.do === "seek" && ask.beat != null && grid) transport.seek(grid.timeAt(ask.beat));
+    else if (ask.do === "select" && ask.item && doc) {
+      setSelected(ask.item);
+      const at = findItem(doc, ask.item)?.item.at;
+      // Brought into view, with a bar of what leads up to it.
+      if (at != null) lanesRef.current?.scrollTo?.({ left: Math.max(0, (at - BEATS_PER_BAR) * zoom) });
+    }
+  });
   useEditorKeys({ history, selected, setSelected,
                   playPause: () => transport.play(!transport.playing),
                   clip: { kind: "timeline", beat: () => beatRef.current } });
@@ -757,7 +791,8 @@ function TrackDesigner({ engine, trackId }: { engine: Engine; trackId: string })
               </tbody>
             </table>
           </SideSection>
-          <Shelf history={history} routines={routines} beat={beat} track={track} />
+          <Shelf history={history} routines={routines} beat={beat} track={track}
+                 folderRev={folderRev} />
         </aside>}
         {guide.drawer}
       </div>

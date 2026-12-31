@@ -122,6 +122,7 @@ CONFIGURE = {
     "patch_add", "patch_remove", "patch_address", "patch_tags", "patch_position",
     "patch_autopatch", "patch_apply",
     "track_link", "show_reload", "show_latency", "rekordbox_prep",
+    "desk_put", "desk_close", "studio_view", "studio_ask",
     "timeline_draft", "timeline_save", "timeline_delete", "track_delete",
     "routine_draft", "routine_save", "routine_rename", "routine_delete",
     "template_draft", "template_save", "template_rename", "template_delete",

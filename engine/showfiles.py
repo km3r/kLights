@@ -2065,6 +2065,17 @@ def palette_places(folder: "Folder") -> dict[str, list[dict]]:
     return out
 
 
+def palette_name_problem(folder: "Folder", doc: Mapping) -> Optional[str]:
+    """Why a library palette cannot have this name, or None. Copies are found
+    by name, so two library palettes of one name would both claim them."""
+    for other_id, other in folder.palettes.items():
+        if other_id != doc.get("id") and other.get("name") == doc.get("name"):
+            return (f"the library already has a palette called {doc.get('name')!r} "
+                    f"(palettes/{other_id}.json): copies are found by name, so each "
+                    f"needs its own")
+    return None
+
+
 def palette_copies(folder: "Folder", pid: str) -> list[dict]:
     """A library palette's copies: each file that carries a palette of its
     name, and whether that copy's colors are the library's."""

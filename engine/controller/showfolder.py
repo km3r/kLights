@@ -332,12 +332,9 @@ class ShowFolder:
         own: copies are found by name, so two library palettes of one name
         would both claim the same copies."""
         library = self._need_library()
-        pid, name = m["doc"].get("id"), m["doc"].get("name")
-        for other_id, other in library.folder.palettes.items():
-            if other_id != pid and other.get("name") == name:
-                raise ValueError(f"the library already has a palette called {name!r} "
-                                 f"(palettes/{other_id}.json): copies are found by "
-                                 f"name, so each needs its own")
+        problem = showfiles.palette_name_problem(library.folder, m["doc"])
+        if problem is not None:
+            raise ValueError(problem)
         return self._save("palette", m)
 
     @command("palette_delete", tier=CONFIGURE, reply=_DELETED, args={

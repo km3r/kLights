@@ -122,6 +122,30 @@ export interface CommandArgs {
    *  that does not load is said, and the list that is running runs on.
    */
   cues_reload: {};
+  /** A Studio page has closed a document. */
+  desk_close: {
+    kind: "timeline" | "routine" | "template_set";
+    ident: string;
+  };
+  /** Share a document's working copy: a Studio page opening or changing it,
+   *  or an assistant changing one a page has open. Not a save.
+   */
+  desk_put: {
+    kind: "timeline" | "routine" | "template_set";
+    ident: string;
+    /** the whole document */
+    doc: object;
+    /** the file's rev it is an edit of, "" for a new file */
+    rev: string;
+    /** whether it holds anything unsaved */
+    dirty: boolean;
+    /** the number of the copy this was made on; 0 on opening */
+    seen: number;
+    /** a page that has it open, and will close it */
+    hold?: boolean;
+    /** what the change was, for whoever else has it open */
+    said?: string;
+  };
   downbeat: {};
   /** Compare fresh ball readings against the stored calibration. */
   drift: {
@@ -490,6 +514,35 @@ export interface CommandArgs {
   speed: {
     value: number;
   };
+  /** Ask a Studio page to open something, or to select, seek, play or pause
+   *  in the editor it is on. Refused where the page would leave an unsaved
+   *  document, and where there is no page to ask.
+   */
+  studio_ask: {
+    do: "open" | "select" | "seek" | "play" | "pause";
+    /** the page to open */
+    view?: "tracks" | "routines" | "templates" | "palettes" | "looks" | "cues" | "show" | "rekordbox" | "track" | "routine";
+    /** which track, routine or set to open */
+    ident?: string;
+    /** the clip, hit or lane to select */
+    item?: string;
+    /** where to put the playhead */
+    beat?: number;
+    /** which Studio page; the one used last if absent */
+    client?: string;
+  };
+  /** Where a Studio page is, so an assistant can be told "this clip". */
+  studio_view: {
+    /** absent: this page has left Studio */
+    view?: "tracks" | "routines" | "templates" | "palettes" | "looks" | "cues" | "show" | "rekordbox" | "track" | "routine";
+    /** which track, routine or set */
+    ident?: string;
+    /** the clip or lane selected in the editor */
+    selected?: string;
+    /** where its playhead is */
+    beat?: number;
+    playing?: boolean;
+  };
   /** A position from something that already knows -- a CDJ, rekordbox. */
   sync: {
     bpm?: unknown;
@@ -732,6 +785,14 @@ export interface CommandReplies {
     /** how many cues the list holds */
     count?: number;
   };
+  desk_put: {
+    /** the working copy's number now */
+    n: number;
+    /** false: the copy moved on. Read /api/desk, put the change on top of it
+     *  and send it again
+     */
+    taken: boolean;
+  };
   look_delete: {
     /** parametric_looks.json's rev now */
     rev: string;
@@ -857,6 +918,11 @@ export interface CommandReplies {
     /** where it was written, in the show folder */
     path: string;
   };
+  studio_ask: {
+    /** the page asked */
+    client: string;
+    name: string;
+  };
   template_delete: {
     /** the file removed, in the show folder */
     deleted: string;
@@ -937,6 +1003,8 @@ export const COMMAND_TIERS: Readonly<Record<CommandName, Tier>> = {
   cue_save: "configure",
   cues_name: "configure",
   cues_reload: "configure",
+  desk_close: "configure",
+  desk_put: "configure",
   downbeat: "operate",
   drift: "configure",
   energy: "operate",
@@ -997,6 +1065,8 @@ export const COMMAND_TIERS: Readonly<Record<CommandName, Tier>> = {
   show_save: "configure",
   solve: "configure",
   speed: "operate",
+  studio_ask: "configure",
+  studio_view: "configure",
   sync: "operate",
   sync_off: "operate",
   tap: "operate",

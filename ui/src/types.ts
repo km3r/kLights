@@ -620,6 +620,9 @@ export interface EngineState {
     fps: number; frames: number; drops: number;
     eval_errors: number; worst_error_ms: number;
   };
+  /** What is open in Studio, a line each, and where each Studio page is
+   *  (engine/desk.py). Absent from an engine older than it. */
+  desk?: { docs: DeskDoc[]; pages: StudioPage[] };
   notices: string[];
   warnings: string[];
   last_error: string | null;
@@ -632,6 +635,24 @@ export type {
   Command, CommandArgs, CommandName, CommandReplies, ReplyData, Tier,
 } from "./commands.generated";
 export { COMMAND_TIERS, mayRun } from "./commands.generated";
+
+/** A document open in Studio: whose change its working copy last took, and
+ *  that copy's number. The document itself is GET /api/desk/<kind>/<ident>. */
+export interface DeskDoc {
+  kind: "timeline" | "routine" | "template_set"; ident: string;
+  n: number; rev: string; dirty: boolean; by: string; client: string; said: string;
+}
+
+export interface StudioPage {
+  client: string; name: string; view: string; ident?: string; selected?: string;
+  beat?: number; playing?: boolean; ago: number;
+}
+
+/** Something an assistant asks this page to do (`studio_ask`). */
+export interface Ask {
+  type: "ask"; do: "open" | "select" | "seek" | "play" | "pause";
+  view?: string; ident?: string; item?: string; beat?: number;
+}
 
 /** The look library, sent apart from the 10 Hz snapshot -- where it was most
  *  of every frame's bytes -- when a console connects and when it changes. */

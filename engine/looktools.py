@@ -14,16 +14,17 @@ file that changed since is refused rather than overwritten.
 
 **A running engine reads these edits by itself.** It watches the event's look
 files, so a look saved from here is on the console's picker a second or two
-later, with no restart. The one edit refused while an engine runs is a RENAME:
-it has to move the presets and the cue list the engine is holding in memory,
-which only the engine can do -- rename on Studio's Looks page instead.
+later, with no restart. The one edit not made on the files while an engine runs
+is a RENAME: it has to move the presets and the cue list the engine is holding
+in memory, which only the engine can do -- so it is asked to (`ask_engine`),
+and with no way to ask, the rename is refused.
 """
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from . import config as configmod
 from . import library as libmod
@@ -31,6 +32,7 @@ from . import lookstore
 from . import patch as patchmod
 from . import rig as rigmod
 from . import showfiles
+from .live import LiveError
 
 
 def _error(text: str, **extra) -> dict:
@@ -166,7 +168,7 @@ def _result(lib: _Library, write: bool, base_rev: Optional[str], run) -> dict:
             f"read" + ("" if lib.rev else ' (there is no file yet, so "")')]}
     try:
         out.update(run(base_rev if write else (lib.rev or ""), not write))
-    except (ValueError, configmod.ConfigError) as exc:
+    except (ValueError, configmod.ConfigError, LiveError) as exc:
         return {**out, "ok": False, "errors": [str(exc)]}
     if write:
         out["written"] = True
@@ -177,7 +179,8 @@ def _result(lib: _Library, write: bool, base_rev: Optional[str], run) -> dict:
 
 def put_look(look: Any, was: Optional[str] = None, base_rev: Optional[str] = None,
              write: bool = False, event: str = "despacio",
-             show_dir: Optional[str] = None) -> dict:
+             show_dir: Optional[str] = None,
+             ask_engine: Optional[Callable[..., Any]] = None) -> dict:
     """Check a block look and, with `write`, save it: a new one, or (`was`)
     a change to the look of that name -- a rename when the name differs."""
     lib = _open(event, show_dir)
@@ -189,7 +192,7 @@ def put_look(look: Any, was: Optional[str] = None, base_rev: Optional[str] = Non
         return _error(str(exc), **lib.scope())
     name = clean["name"]
     renaming = was is not None and was != name
-    if renaming and write and lib.held is not None:
+    if renaming and write and lib.held is not None and ask_engine is None:
         return _error(
             f"{lib.held} is running this event. A rename has to move the "
             f"presets and the cue list the engine holds in memory, which only "
@@ -201,6 +204,10 @@ def put_look(look: Any, was: Optional[str] = None, base_rev: Optional[str] = Non
         warnings = []                       # no rig to ask: nothing to warn of
 
     def run(base: Optional[str], dry_run: bool) -> dict:
+        if renaming and not dry_run and lib.held is not None:
+            done = ask_engine("look_save", look=clean, was=was, base_rev=base)
+            return {"rev": done["rev"], "renamed": {"from": was, "to": name,
+                                                    "files": done["written"]}}
         if not renaming:
             rev = lookstore.save(lib.dir, clean, was, base, dry_run=dry_run)
             return {"rev": rev or ""}

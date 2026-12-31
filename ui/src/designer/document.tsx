@@ -4,6 +4,7 @@ import type { Engine } from "./Designer";
 import { useHistory } from "./history";
 import type { History, Snap } from "./history";
 import { typing, useKeys } from "./keys";
+import { useLiveDoc } from "./live";
 import { clearPending, peekPending } from "./pending";
 
 /**
@@ -13,8 +14,9 @@ import { clearPending, peekPending } from "./pending";
  * The engine stays the judge of what is valid: every change is sent as a draft
  * (debounced) and the answer -- errors, warnings, what will not work on this
  * rig -- is shown beside Save. Save writes with the rev the document was read
- * at, so a change made elsewhere (another machine, MCP) is refused rather than
- * overwritten. The working copy is also kept in this browser, so a crash or a
+ * at, so a change made elsewhere is never overwritten unseen -- and one made
+ * while the document is open here, to the file or to its working copy, arrives
+ * by itself (live.ts). The working copy is also kept in this browser, so a crash or a
  * closed tab does not lose an evening's work.
  */
 const BACK_KEY = "klights.designer.back";
@@ -115,6 +117,8 @@ export function Toolbar<D extends object>({ history, rev, setRev, engine, kind, 
   // debounce keyed on it would be reset ten times a second and never fire.
   const { request } = engine;
   const connected = engine.status === "open";
+  const live = useLiveDoc({ engine, ident, path: API_PATH[kind], history, rev, setRev,
+                            kind: kind === "template" ? "template_set" : kind });
 
   // A working copy this browser kept from last time (the tab died, the laptop
   // slept): offered once the document loads, and nothing is written over it
@@ -232,6 +236,22 @@ export function Toolbar<D extends object>({ history, rev, setRev, engine, kind, 
         {saving ? "Saving…" : unsaved ? "Save" : "Saved"}
       </button>
       {saveError && <span className="d-error small" role="alert">{saveError}</span>}
+      {live.note && !kept && (
+        <div className="d-pop d-live" role="status" aria-label="changed elsewhere">
+          <p className="small">
+            {live.note.by && <><b>{live.note.by}</b>{" "}</>}
+            {live.note.text || "changed this."}
+          </p>
+          {live.note.clashes.length > 0 && <p className="small d-problem">
+            You had both changed {live.note.clashes.slice(0, 4).join(", ")}
+            {live.note.clashes.length > 4 ? " and more" : ""}: yours was kept.</p>}
+          <div className="d-chips">
+            <button onClick={live.dismiss}>OK</button>
+            {history.canUndo && live.note.doc === doc && (
+              <button onClick={() => { history.undo(); live.dismiss(); }}>Undo it</button>)}
+          </div>
+        </div>
+      )}
       {kept && (
         <div className="d-pop" role="alertdialog" aria-label="unsaved changes">
           <p className="small">

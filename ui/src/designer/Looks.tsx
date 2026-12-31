@@ -7,6 +7,8 @@ import type { ArgSpec, LookSummary, LookUsage, LooksList, Slot } from "./model";
 import { ArgField } from "./RoutineEditor";
 import { download } from "./Routines";
 import { Badge, DetailHead, DetailSection, MoreMenu, READ_ONLY, Task, useWrite } from "./detail";
+import { useFollowed } from "./live";
+import type { Unsaved } from "./merge";
 
 /**
  * This rig's looks: what the console's picker offers, and what a routine's
@@ -291,7 +293,7 @@ export function LooksView({ engine, list, error, selected, unsaved, onSelect, on
 /** A block look as it is being edited. The page keeps one per look that has
  *  unsaved changes (`LookDraft`), so looking at another look -- to compare, to
  *  copy a number -- does not throw the work away. */
-export type LookDraft = Edit;
+export type LookDraft = Unsaved<Edit>;
 
 interface Edit {
   name: string;
@@ -472,24 +474,16 @@ export function LookDetail({ engine, l, list, draft, onDraft, onDone, onSelect }
   const isBlock = l.source === "block";
   const saved = editOf(l);
   const savedKey = savedForm(saved);
-  const [edit, setEdit] = useState<Edit>(draft ?? saved);
-  // A newer save (this panel's, the console's file, another tab's) is taken
-  // while nothing here is unsaved.
-  const [base, setBase] = useState(savedKey);
-  useEffect(() => {
-    if (savedKey === base) return;
-    if (savedForm(edit) === base || savedForm(edit) === savedKey) setEdit(saved);
-    setBase(savedKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedKey]);
+  // Follows a newer save (this panel's, another tab's, an assistant's).
+  const { edit, setEdit, base } = useFollowed<Edit>(saved, savedForm, draft);
   const editKey = savedForm(edit);
   const dirty = isBlock && editKey !== savedKey;
   // What is unsaved outlives the panel: the page keeps it by the look's name
   // until it is saved, reverted, or made the same as what is saved again.
   useEffect(() => {
-    onDraft(dirty ? edit : null);
+    onDraft(dirty ? { edit, base } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirty, editKey]);
+  }, [dirty, editKey, base]);
   const [mode, setMode] = useState<Mode | null>(null);
   const [copyName, setCopyName] = useState(() => freeName(names, `${l.name} copy`));
   const [remakeName, setRemakeName] = useState(() => freeName(names, l.name));

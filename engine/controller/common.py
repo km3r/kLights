@@ -141,6 +141,8 @@ def describe(message: dict) -> str:
         return f"turned {message.get('axis')} {'on' if message.get('on') else 'off'}"
     if kind in ("tap", "downbeat", "bpm", "speed"):
         return f"set the tempo ({kind})"
+    if kind == "desk_put":
+        return f"edited {message.get('ident')} in Studio"
     if kind == "jog":
         return f"jogged {message.get('fixture')}"
     if kind == "capture":

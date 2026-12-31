@@ -22,6 +22,8 @@ behind them, and its own section of the 10 Hz snapshot (its `_public_*`):
                   templates driving the rig, Studio's preview, other outputs
     showfolder    Studio's writes to the show folder
     looks         the event's look library, and Studio's edits to it
+    desk          the documents open in Studio, shared as they are edited, and
+                  where each Studio page is
 
 The parts share one object, so a part may read and call another's. What
 each part's `_init_*` creates is that part's to write: a preset or a cue
@@ -55,6 +57,7 @@ from .calibration import Calibration
 from .common import Client, DEFERRED
 from .core import Core
 from .cues import Cues
+from .desk import DeskPart
 from .follow import Follow
 from .hand import Hand
 from .looks import Looks
@@ -69,7 +72,7 @@ __all__ = ["ShowController", "Client", "DEFERRED"]
 
 
 class ShowController(Core, Picture, Hand, Presets, Cues, Calibration, Room,
-                     Patching, Tempo, Follow, ShowFolder, Looks):
+                     Patching, Tempo, Follow, ShowFolder, Looks, DeskPart):
     """Owns the engine. Every mutation arrives as a queued command."""
 
     def __init__(self, event_dir: Path, artnet: Optional[str] = None,
@@ -96,6 +99,7 @@ class ShowController(Core, Picture, Hand, Presets, Cues, Calibration, Room,
         self._open_show_folder()
         self._init_cues()
         self._init_patching()
+        self._init_desk()
         self._recompose()
 
     def snapshot(self) -> dict:
@@ -118,6 +122,7 @@ class ShowController(Core, Picture, Hand, Presets, Cues, Calibration, Room,
             **self._public_calibration(),
             **self._public_tempo(),
             **self._public_follow(),
+            **self._public_desk(),
         }
 
 

@@ -11,8 +11,10 @@ import type { Item, PaletteSummary, RoutineSummary, TemplateSetDoc, TrackDoc } f
  * The shelf: routines to drag onto a lane, template sets to draft from,
  * pads to record onto, and the show's palettes.
  */
-export function Shelf({ history, routines, beat, track }: {
+export function Shelf({ history, routines, beat, track, folderRev }: {
   history: History; routines: RoutineSummary[]; beat: number; track?: TrackDoc | null;
+  /** The show folder's rev: what is read from it is read again when it moves. */
+  folderRev?: string | undefined;
 }) {
   const doc = history.doc;
   if (!doc) return null;
@@ -21,8 +23,8 @@ export function Shelf({ history, routines, beat, track }: {
   void routines;
   return (
     <>
-      <Palettes history={history} />
-      <Templates history={history} track={track ?? null} />
+      <Palettes history={history} folderRev={folderRev} />
+      <Templates history={history} track={track ?? null} folderRev={folderRev} />
       <RecordPads history={history} beat={beat} />
     </>
   );
@@ -30,13 +32,15 @@ export function Shelf({ history, routines, beat, track }: {
 
 /** Draft from template: a template set's phrase -> routine mapping, laid onto
  *  the scene lane from rekordbox's phrases, as an editable starting point. */
-function Templates({ history, track }: { history: History; track: TrackDoc | null }) {
+function Templates({ history, track, folderRev }: {
+  history: History; track: TrackDoc | null; folderRev?: string | undefined;
+}) {
   const [sets, setSets] = useState<{ id: string; name?: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     apiFetch<{ templates: { id: string; name?: string }[] }>("/api/templates")
-      .then((r) => setSets(r.templates)).catch(() => setSets([]));
-  }, []);
+      .then((r) => setSets(r.templates)).catch(() => undefined);
+  }, [folderRev]);
   if (!sets.length) return null;
   const draft = async (id: string) => {
     setError(null);
@@ -143,14 +147,14 @@ export function PaletteOrigin({ library, name, colors, here, onUseLibrary }: {
   );
 }
 
-function Palettes({ history }: { history: History }) {
+function Palettes({ history, folderRev }: { history: History; folderRev?: string | undefined }) {
   const doc = history.doc;
   // The show's library, to copy a palette in from.
   const [library, setLibrary] = useState<PaletteSummary[]>([]);
   useEffect(() => {
     apiFetch<{ palettes: PaletteSummary[] }>("/api/palettes")
-      .then((r) => setLibrary(r.palettes)).catch(() => setLibrary([]));
-  }, []);
+      .then((r) => setLibrary(r.palettes)).catch(() => undefined);
+  }, [folderRev]);
   if (!doc) return null;
   const palettes = doc.palettes ?? {};
   const hex = (v: unknown) => (typeof v === "string" && v.startsWith("#") ? v : "#ffffff");

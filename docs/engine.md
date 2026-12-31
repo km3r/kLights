@@ -215,8 +215,8 @@ The MCP server offers the same edits ([`looktools.py`](../engine/looktools.py):
 `list_looks`, `get_look`, `put_look`, `delete_look`, `hide_look`), through the
 same `lookstore` functions. Dry runs unless asked; and since the engine watches
 the files, a look saved from a conversation is on the picker without a restart.
-A rename is the one edit refused while an engine runs the event: it has the
-presets and the cue list the engine holds in memory to move.
+A rename while an engine runs the event is made by that engine, over its
+socket: it has the presets and the cue list the engine holds in memory to move.
 
 ## Editing the cue list
 
@@ -856,14 +856,43 @@ track, `RoutineEditor.tsx`, `Templates.tsx`) over the pieces they share, one
 module each -- `document.tsx` (opening a document, `useSavedDoc`; its working
 copy, the engine's verdict, Save), `history.ts`, `keys.ts`, `clipboard.ts`,
 `ids.ts` (what is selected, by id), `items.ts`, `menus.tsx`, `roles.tsx`,
-`laneSpecs.ts`, `laneSvg.tsx`, `automation.tsx`, `shelf.tsx`, `inspector.tsx`
-and `outputCues.tsx`. None of them imports another that imports it back
+`live.ts` and `merge.ts` (everyone else on the same document), `laneSpecs.ts`,
+`laneSvg.tsx`, `automation.tsx`, `shelf.tsx`, `inspector.tsx` and
+`outputCues.tsx`. None of them imports another that imports it back
 (`ui/src/test/imports.test.ts`).
+
+**Studio and an assistant at once.** An open document is a working copy, and
+the engine holds one of it, shared ([`desk.py`](../engine/desk.py)). A Studio
+page puts each change there (`desk_put`), with the number of the copy it was
+made on; one made on an older copy is not taken, and the page fetches the
+newer, merges ([`merge.ts`](../ui/src/designer/merge.ts), by row and clip id)
+and sends again. The snapshot's `desk` lists what is open, by whom it was last
+changed and whether it is unsaved; the documents are `GET /api/desk/<kind>/<id>`.
+[`live.ts`](../ui/src/designer/live.ts) is the page's half, and also follows
+the file: a save made elsewhere becomes what the page's edits are on top of.
+Two Studio pages on one document share it the same way. The desk is not the
+show folder: nothing on it is saved, or plays unless a page is driving the rig.
+
+The MCP tools read and write that copy when it holds something unsaved (its
+rev is `open:<n>`), and the file when it does not
+([`studiotools.py`](../engine/studiotools.py)); after writing a file they tell
+the engine to load it now, rather than at the next poll. `studio_status` says
+where each page is and what is selected, `studio_ask` has one open, select,
+seek, play or pause, and `save_open_document` is pressing Save. Taking the rig
+is not offered: that stays a button in Studio.
+
+They find the engine by the file it writes as it starts,
+`~/.klights/engines/<port>.json` ([`running.py`](../engine/running.py)): its
+port, token, event and show folder, readable by the person who started it, and
+removed as it stops. They then connect as any console does
+([`live.py`](../engine/live.py)). Named no show folder or event, a tool works
+on the running engine's.
 
 **In conversation** the same folder is [`showtools.py`](../engine/showtools.py)
 behind the MCP server (an event's looks are [`looktools.py`](../engine/looktools.py)
-beside it, and its cue list [`cuetools.py`](../engine/cuetools.py)): status, tracks (with their phrase beats), routines,
-template sets and timelines to read; `put_*` for whole documents and
+beside it, and its cue list [`cuetools.py`](../engine/cuetools.py)): status,
+tracks (with their phrase beats), routines, template sets, timelines, palettes and `show.json` to read; `put_*` for whole documents;
+`rename_*`, `delete_*` and `sync_palette`; `list_rekordbox` and `prep_rekordbox`; and
 `edit_timeline` for small ops (add/update/remove items and lanes, set points or
 palettes); `link_track`; `lint_show` (the folder, and against an event's rig);
 `explain_position` (a track at a beat, and what every fixture does there).

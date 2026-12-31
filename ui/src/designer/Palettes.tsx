@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { mayRun } from "../types";
 import type { Engine } from "./Designer";
 import { ROLES } from "./items";
@@ -6,6 +6,7 @@ import { freeId, freeName } from "./model";
 import type { FoundPalette, PaletteDoc, PalettePlace, PaletteSummary } from "./model";
 import { download } from "./Routines";
 import { Badge, DetailHead, DetailSection, MoreMenu, READ_ONLY, Task, useWrite } from "./detail";
+import { useFollowed } from "./live";
 
 /**
  * The show's palette library: one file a palette in `palettes/`.
@@ -150,19 +151,11 @@ export function PaletteDetail({ engine, p, palettes, onDone, onSelect }: {
   const canWrite = mayRun(engine.tier, "palette_save");
   const saved: Colors & { name: string } = { name: p.name, primary: p.primary,
                                              secondary: p.secondary, accent: p.accent };
-  const [edit, setEdit] = useState(saved);
+  // Follows a newer save (this panel's, another machine's, an assistant's).
+  const { edit, setEdit } = useFollowed(saved, savedForm);
   const { busy, error, setError, run, ask } = useWrite(engine, onDone);
   const [confirm, setConfirm] = useState(false);
   const savedKey = savedForm(saved);
-  // A newer save (this panel's, or another machine's) is taken while nothing
-  // here is unsaved.
-  const [base, setBase] = useState(savedKey);
-  useEffect(() => {
-    if (savedKey === base) return;
-    if (savedForm(edit) === base || savedForm(edit) === savedKey) setEdit(saved);
-    setBase(savedKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedKey]);
   const dirty = savedForm(edit) !== savedKey;
   const valid = ROLES.every((r) => COLOR_RE.test(edit[r])) && !!edit.name.trim()
     && !palettes.some((x) => x.id !== p.id && x.name === edit.name.trim());

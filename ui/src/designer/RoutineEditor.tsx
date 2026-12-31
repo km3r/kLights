@@ -9,6 +9,7 @@ import type { ArgSpec, Item, ParamDef, RoutineDoc, Row, Slot } from "./model";
 import { AutomationMenu, PointInspector, WaveInspector } from "./automation";
 import { parsePointId, parseWaveId } from "./ids";
 import { Toolbar, backHash, useSavedDoc } from "./document";
+import { useAsks, useStudioView } from "./live";
 import type { History } from "./history";
 import { EventList } from "./inspector";
 import { FADES, HITS, ROLES, gapStart, newHit } from "./items";
@@ -109,6 +110,13 @@ export default function RoutineEditor({ engine, routineId }: { engine: Engine; r
   const loop = useLoop(length, bpm);
   const beatRef = useRef(0);
   beatRef.current = loop.beat;
+  useStudioView(engine, { view: "routine", ident: routineId, selected, beat: loop.beat,
+                          playing: loop.playing });
+  useAsks(engine, (ask) => {
+    if (ask.do === "play" || ask.do === "pause") loop.setPlaying(ask.do === "play");
+    else if (ask.do === "seek" && ask.beat != null) loop.seek(ask.beat);
+    else if (ask.do === "select" && ask.item) setSelected(ask.item);
+  });
   useEditorKeys({ history, selected, setSelected,
                   playPause: () => loop.setPlaying(!loop.playing),
                   clip: { kind: "routine", beat: () => beatRef.current } });
